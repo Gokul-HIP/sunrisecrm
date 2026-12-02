@@ -21,6 +21,30 @@ $preview_date = !empty($form_values["date"]) ? $form_values["date"] : "";
             <div class="cc-header-text">
                 <h1 class="cc-title"><?php echo esc($heading); ?></h1>
                 <p class="cc-subtitle"><?php echo esc($calendar->name); ?></p>
+                <?php if ($is_edit && !empty($can_see_tasks) && !empty($item->task_id)) { ?>
+                    <div class="cc-item-linked-task" id="cc-item-linked-task">
+                        <span class="cc-task-wrap">
+                            <a href="<?php echo esc(get_uri('projects/task_view/' . (int) $item->task_id), 'attr'); ?>" class="cc-task-chip" target="_blank" rel="noopener noreferrer" title="<?php echo esc('Task #' . (int) $item->task_id, 'attr'); ?>">
+                                <i data-feather="check-square" class="icon-12"></i> Task #<?php echo (int) $item->task_id; ?>
+                            </a>
+                            <?php if (!empty($item->task_status)) {
+                                $badge_bg = !empty($item->task_status_color) ? (string) $item->task_status_color : "#6c757d";
+                                $hex = ltrim($badge_bg, "#");
+                                $text_color = "#ffffff";
+                                if (preg_match('/^[0-9a-fA-F]{6}$/', $hex)) {
+                                    $r = hexdec(substr($hex, 0, 2));
+                                    $g = hexdec(substr($hex, 2, 2));
+                                    $b = hexdec(substr($hex, 4, 2));
+                                    if ((($r * 299) + ($g * 587) + ($b * 114)) / 1000 >= 165) {
+                                        $text_color = "#111827";
+                                    }
+                                }
+                            ?>
+                                <span class="badge cc-task-status-badge" style="background-color: <?php echo esc($badge_bg, 'attr'); ?>; color: <?php echo esc($text_color, 'attr'); ?>;"><?php echo esc($item->task_status); ?></span>
+                            <?php } ?>
+                        </span>
+                    </div>
+                <?php } ?>
             </div>
         </div>
 

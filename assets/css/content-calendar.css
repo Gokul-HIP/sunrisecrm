@@ -2636,3 +2636,26 @@ textarea.cc-input {
     width: 12px;
     height: 12px;
 }
+
+.cc-task-wrap {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    vertical-align: middle;
+}
+
+.cc-task-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+
+.cc-item-linked-task {
+    margin-top: 6px;
+}

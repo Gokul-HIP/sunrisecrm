@@ -1808,25 +1808,104 @@ if (!function_exists('validate_invoice_verification_code')) {
 
 if (!function_exists('can_edit_this_task_status')) {
 
-    function can_edit_this_task_status($assigned_to = 0, $login_user = null) {
-        static $cached_user = null;
+    function can_edit_this_task_status($task_or_assigned = 0, $login_user = null, $is_project_member = null) {
+        static $cached_users = array();
+        static $member_projects_by_user = array();
+
         if ($login_user) {
-            $cached_user = $login_user;
-        } else if ($cached_user === null) {
-            $ci = new Security_Controller(false);
-            $cached_user = $ci->login_user;
+            $user = $login_user;
+        } else {
+            $session_user_id = 0;
+            try {
+                $session_user_id = (int) \Config\Services::session()->get("user_id");
+            } catch (\Throwable $e) {
+                $session_user_id = 0;
+            }
+            if ($session_user_id > 0 && isset($cached_users[$session_user_id])) {
+                $user = $cached_users[$session_user_id];
+            } else {
+                $ci = new \App\Controllers\Security_Controller(false);
+                $user = $ci->login_user;
+                if ($user && !empty($user->id)) {
+                    $cached_users[(int) $user->id] = $user;
+                }
+            }
         }
 
-        $user = $cached_user;
-        if ($user && get_array_value($user->permissions, "can_update_only_assigned_tasks_status")) {
-            //user can change only assigned tasks
-            if ($assigned_to == $user->id) {
-                return true;
-            }
+        if (!$user || empty($user->id)) {
             return false;
+        }
+
+        $assigned_to = 0;
+        $collaborators = "";
+        $project_id = 0;
+        if (is_object($task_or_assigned)) {
+            $assigned_to = (int) ($task_or_assigned->assigned_to ?? 0);
+            $collaborators = (string) ($task_or_assigned->collaborators ?? "");
+            $project_id = (int) ($task_or_assigned->project_id ?? 0);
+        } else if (is_array($task_or_assigned)) {
+            $assigned_to = (int) ($task_or_assigned["assigned_to"] ?? 0);
+            $collaborators = (string) ($task_or_assigned["collaborators"] ?? "");
+            $project_id = (int) ($task_or_assigned["project_id"] ?? 0);
         } else {
+            $assigned_to = (int) $task_or_assigned;
+        }
+
+        if ($user->user_type !== "staff") {
+            return get_setting("client_can_edit_tasks") && $is_project_member === true;
+        }
+
+        $permissions = $user->permissions ?? array();
+        if (is_string($permissions) && $permissions !== "") {
+            $unserialized = @unserialize($permissions);
+            $permissions = is_array($unserialized) ? $unserialized : array();
+        } else if (!is_array($permissions)) {
+            $permissions = array();
+        }
+        if (!empty($user->is_admin) || get_array_value($permissions, "can_manage_all_projects")) {
             return true;
         }
+
+        $user_id = (int) $user->id;
+        if ($is_project_member === false) {
+            return false;
+        }
+        if ($is_project_member === null && $project_id > 0) {
+            if (!isset($member_projects_by_user[$user_id])) {
+                $db = db_connect();
+                $pm_table = $db->prefixTable("project_members");
+                $rows = $db->query("SELECT project_id FROM $pm_table WHERE deleted=0 AND user_id=?", array($user_id))->getResult();
+                $map = array();
+                foreach ($rows as $row) {
+                    $map[(int) $row->project_id] = true;
+                }
+                $member_projects_by_user[$user_id] = $map;
+            }
+            if (empty($member_projects_by_user[$user_id][$project_id])) {
+                return false;
+            }
+        }
+
+        if (get_array_value($permissions, "can_edit_tasks") == "1") {
+            return true;
+        }
+
+        $status_perm = get_array_value($permissions, "can_update_task_status");
+        if ($status_perm === "all") {
+            return true;
+        }
+        if ($status_perm === "assigned_or_collaborator") {
+            if ($assigned_to === $user_id) {
+                return true;
+            }
+            if ($collaborators !== "") {
+                $collab_ids = array_map('intval', array_filter(array_map('trim', explode(",", $collaborators))));
+                return in_array($user_id, $collab_ids, true);
+            }
+            return false;
+        }
+
+        return false;
     }
 
 }

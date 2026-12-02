@@ -32,6 +32,10 @@ foreach ($points_dropdown as $key => $value) {
                     editableType = "select2",
                     datepicker = {};
 
+            if (<?php echo !empty($can_edit_tasks) ? 'false' : 'true'; ?> && type !== "status_id") {
+                return false;
+            }
+
             if (type === "status_id") {
                 source = <?php echo json_encode($status_dropdown_for_update); ?>;
                 select2Option = {data: source};
@@ -75,10 +79,14 @@ foreach ($points_dropdown as $key => $value) {
                 select2Option = {data: source};
             }
 
+            var actionUrl = (type === "status_id")
+                    ? '<?php echo_uri("projects/save_task_status") ?>/' + $(this).attr('data-id')
+                    : '<?php echo_uri("projects/update_task_info") ?>/' + $(this).attr('data-id') + '/' + $(this).attr('data-act-type');
+
             $(this).appModifier({
                 actionType: editableType,
                 value: $(this).attr('data-value'),
-                actionUrl: '<?php echo_uri("projects/update_task_info") ?>/' + $(this).attr('data-id') + '/' + $(this).attr('data-act-type'),
+                actionUrl: actionUrl,
                 showbuttons: showbuttons,
                 datepicker: datepicker,
                 select2Option: select2Option,

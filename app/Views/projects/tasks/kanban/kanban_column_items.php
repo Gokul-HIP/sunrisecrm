@@ -51,7 +51,7 @@ foreach ($tasks as $task) {
         $toggle_sub_task_icon = "<span class='filter-sub-task-kanban-button clickable float-end ml5' title='" . app_lang("show_sub_tasks") . "' main-task-id= '#$task->id'><i data-feather='filter' class='icon-14'></i></span>";
     }
 
-    $disable_dragging = can_edit_this_task_status($task->assigned_to) ? "" : "disable-dragging";
+    $disable_dragging = can_edit_this_task_status($task, $login_user, ($login_user->user_type == "client" ? $can_edit_tasks : null)) ? "" : "disable-dragging";
 
     //custom fields to show in kanban
     $kanban_custom_fields_data = "";

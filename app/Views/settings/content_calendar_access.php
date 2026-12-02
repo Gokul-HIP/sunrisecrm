@@ -3,6 +3,7 @@ $cards = array(
     "view" => array("title" => "cc_perm_view", "help" => "cc_perm_view_help"),
     "add" => array("title" => "cc_perm_add", "help" => "cc_perm_add_help"),
     "edit" => array("title" => "cc_perm_edit", "help" => "cc_perm_edit_help"),
+    "update_status" => array("title" => "cc_perm_update_status", "help" => "cc_perm_update_status_help"),
     "delete" => array("title" => "cc_perm_delete", "help" => "cc_perm_delete_help"),
     "manage_options" => array("title" => "cc_perm_manage_options", "help" => "cc_perm_manage_options_help"),
     "add_client" => array("title" => "cc_perm_add_client", "help" => "cc_perm_add_client_help"),

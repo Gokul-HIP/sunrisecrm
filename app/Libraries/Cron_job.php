@@ -15,6 +15,9 @@ class Cron_job {
     private $diagnostic = false;
     private $run_id = "";
     private $logger = null;
+    private $tz = null;
+    private $crm_now = null;
+    private $crm_now_string = null;
 
     private function cron_debug($message, $event_type = "cron_run", $level = "info", $context = array()) {
         if ($this->logger) {
@@ -46,19 +49,56 @@ class Cron_job {
     }
 
     function init_runtime($options = array()) {
-        $this->today = get_array_value($options, "today") ? $options["today"] : get_today_date();
-        $this->ci = $this->ci ? $this->ci : new App_Controller();
-        $this->current_time = strtotime(get_current_utc_time());
+        $this->ci = !empty($options["ci"]) ? $options["ci"] : ($this->ci ? $this->ci : new App_Controller());
         $this->diagnostic = !empty($options["diagnostic"]);
         $this->run_id = get_array_value($options, "run_id") ? $options["run_id"] : uniqid("cron_", true);
         $this->logger = get_array_value($options, "logger");
+
+        $tz_name = get_setting("timezone") ? get_setting("timezone") : "Asia/Kolkata";
+        $this->tz = $tz_name;
+        $tz_obj = new \DateTimeZone($tz_name);
+
+        if (!empty($options["now"])) {
+            if ($options["now"] instanceof \DateTimeInterface) {
+                $this->crm_now = clone $options["now"];
+            } else {
+                $this->crm_now = new \DateTime($options["now"], $tz_obj);
+            }
+            $this->today = $this->crm_now->format("Y-m-d");
+            $this->crm_now_string = $this->crm_now->format("Y-m-d H:i:s");
+            $this->current_time = $this->crm_now->getTimestamp();
+        } else if (!empty($options["today"])) {
+            $this->today = $options["today"];
+            $this->crm_now = new \DateTime($options["today"] . " 00:00:00", $tz_obj);
+            $this->crm_now_string = $this->crm_now->format("Y-m-d H:i:s");
+            $this->current_time = $this->crm_now->getTimestamp();
+        } else {
+            $this->crm_now = new \DateTime("now", $tz_obj);
+            $this->today = $this->crm_now->format("Y-m-d");
+            $this->crm_now_string = $this->crm_now->format("Y-m-d H:i:s");
+            $this->current_time = $this->crm_now->getTimestamp();
+        }
     }
 
     function get_today() {
         if (!$this->today) {
-            $this->today = get_today_date();
+            $tz = new \DateTimeZone(get_setting("timezone") ? get_setting("timezone") : "Asia/Kolkata");
+            $this->today = (new \DateTime("now", $tz))->format("Y-m-d");
         }
         return $this->today;
+    }
+
+    function get_crm_now_string() {
+        if (!$this->crm_now_string) {
+            $tz = new \DateTimeZone(get_setting("timezone") ? get_setting("timezone") : "Asia/Kolkata");
+            $this->crm_now_string = (new \DateTime("now", $tz))->format("Y-m-d H:i:s");
+        }
+        return $this->crm_now_string;
+    }
+
+    function get_recurring_tasks_mode() {
+        $mode = get_setting("create_recurring_tasks_mode");
+        return ($mode === "before_days") ? "before_days" : "after_end";
     }
 
     function get_recurring_query_date() {
@@ -507,9 +547,32 @@ class Cron_job {
         $query_date = $this->get_recurring_query_date();
         $task_id = (int) get_array_value($options, "task_id");
         $diagnostic = !empty($options["diagnostic"]);
+        $mode = $this->get_recurring_tasks_mode();
+
+        if ($mode === "after_end") {
+            if (!$enabled) {
+                $result = array(
+                    "enabled" => false,
+                    "mode" => "after_end",
+                    "today" => $this->get_today(),
+                    "crm_now" => $this->get_crm_now_string(),
+                    "found" => 0,
+                    "created" => 0,
+                    "failed" => 0,
+                    "skipped" => 0,
+                    "clone_ids" => array(),
+                    "items" => array(),
+                    "reason" => "Recurring-task setting is disabled. Enable it in Settings → Tasks."
+                );
+                $this->cron_debug($result["reason"], "recurring_tasks", "warning");
+                return $result;
+            }
+            return $this->process_recurring_tasks_after_end($options);
+        }
 
         $result = array(
             "enabled" => $enabled,
+            "mode" => "before_days",
             "today" => $this->get_today(),
             "query_date" => $query_date,
             "found" => 0,
@@ -540,7 +603,7 @@ class Cron_job {
             }
             $tasks[] = $task;
         } else {
-            $query = $this->ci->Tasks_model->get_renewable_tasks($query_date);
+            $query = $this->ci->Tasks_model->get_renewable_tasks($query_date, 0, "before_days");
             $tasks = $query ? $query->getResult() : array();
         }
 
@@ -593,6 +656,215 @@ class Cron_job {
         }
 
         return $result;
+    }
+
+    public function process_recurring_tasks_after_end($options = array()) {
+        if (!$this->ci) {
+            $this->init_runtime($options);
+        }
+
+        $task_id = (int) get_array_value($options, "task_id");
+        $crm_now = $this->get_crm_now_string();
+        $today = $this->get_today();
+        $ancient_threshold = add_period_to_date($today, -30, "days");
+
+        $tasks = array();
+        if ($task_id) {
+            $task = $this->ci->Tasks_model->get_one($task_id);
+            if (!$task || !$task->id) {
+                return array(
+                    "enabled" => true,
+                    "mode" => "after_end",
+                    "today" => $today,
+                    "crm_now" => $crm_now,
+                    "found" => 0,
+                    "created" => 0,
+                    "failed" => 1,
+                    "skipped" => 0,
+                    "clone_ids" => array(),
+                    "items" => array(),
+                    "reason" => "Task #{$task_id} was not found."
+                );
+            }
+            $tasks[] = $task;
+        } else {
+            $query = $this->ci->Tasks_model->get_renewable_tasks("", 0, "after_end");
+            $tasks = $query ? $query->getResult() : array();
+        }
+
+        $result = array(
+            "enabled" => true,
+            "mode" => "after_end",
+            "today" => $today,
+            "crm_now" => $crm_now,
+            "found" => count($tasks),
+            "created" => 0,
+            "failed" => 0,
+            "skipped" => 0,
+            "clone_ids" => array(),
+            "items" => array(),
+            "reason" => ""
+        );
+
+        $this->cron_debug("process_recurring_tasks_after_end active_tasks=" . count($tasks) . " crm_now={$crm_now}", "recurring_tasks", "info");
+
+        foreach ($tasks as $parent) {
+            $max_catchup = 35;
+            $iterations = 0;
+
+            while ($iterations < $max_catchup) {
+                // Reload fresh parent state
+                $current_parent = $this->ci->Tasks_model->get_one($parent->id);
+                if (!$current_parent || !empty($current_parent->deleted) || empty($current_parent->recurring)) {
+                    break;
+                }
+
+                $no_of_cycles = (int) $current_parent->no_of_cycles;
+                $no_of_cycles_completed = (int) $current_parent->no_of_cycles_completed;
+
+                if ($no_of_cycles >= 1 && $no_of_cycles_completed >= $no_of_cycles) {
+                    $this->cron_debug("Task #{$parent->id} cycle limit reached ({$no_of_cycles_completed}/{$no_of_cycles}).", "recurring_tasks", "info");
+                    break;
+                }
+
+                // 1. Resolve previous occurrence (latest clone or parent task)
+                $latest = $this->ci->Tasks_model->get_latest_recurring_occurrence($parent->id);
+                if (!$latest || empty($latest->id)) {
+                    break;
+                }
+
+                // 2. Compute occurrence end moment in CRM timezone
+                $end_moment = $this->ci->Tasks_model->get_occurrence_end_moment($latest);
+                if (!$end_moment) {
+                    break;
+                }
+
+                if ($crm_now < $end_moment) {
+                    // End moment has not passed yet. Stop catch-up for this recurring task.
+                    $this->cron_debug("Task #{$parent->id} latest occurrence #{$latest->id} end moment {$end_moment} has not passed yet (now: {$crm_now}).", "recurring_tasks", "info");
+                    break;
+                }
+
+                // 3. Calculate next clone dates
+                $calc = $this->calculate_next_clone_after_end($current_parent, $latest);
+                $check_date = $calc["clone_start_date"] ? $calc["clone_start_date"] : $calc["clone_deadline"];
+                $date_field = $calc["clone_start_date"] ? "start_date" : "deadline";
+
+                if (!$check_date) {
+                    break;
+                }
+
+                // 4. Deduplication check
+                $existing = $this->ci->Tasks_model->find_clone_for_occurrence($parent->id, $check_date, $date_field);
+                if ($existing) {
+                    $this->cron_debug("Clone already exists for parent #{$parent->id} date {$check_date} (clone #{$existing->id}).", "clone_skip", "warning");
+                    if ($existing->id == $latest->id) {
+                        break;
+                    }
+                    $iterations++;
+                    continue;
+                }
+
+                // 5. 30-day ancient threshold check
+                if ($check_date < $ancient_threshold) {
+                    $this->cron_debug("Skipping ancient occurrence for parent #{$parent->id} date {$check_date} (< 30 days).", "recurring_tasks", "info");
+                    if ($no_of_cycles >= 1) {
+                        $this->ci->Tasks_model->save_reminder_date(array(
+                            "no_of_cycles_completed" => $no_of_cycles_completed + 1,
+                            "next_recurring_date" => $calc["next_recurring_date_after"]
+                        ), $parent->id);
+                    }
+                    $iterations++;
+                    continue;
+                }
+
+                // 6. Create the clone
+                $item = $this->create_clone_from_calculated_data($current_parent, $calc, $options);
+                $result["items"][] = $item;
+                $this->apply_clone_item_counts($result, $item);
+
+                if ($item["status"] !== "created") {
+                    break;
+                }
+
+                $iterations++;
+            }
+        }
+
+        return $result;
+    }
+
+    public function calculate_next_clone_after_end($parent_task, $latest_occurrence = null) {
+        if (!$latest_occurrence) {
+            $latest_occurrence = $this->ci->Tasks_model->get_latest_recurring_occurrence($parent_task->id);
+        }
+
+        $repeat_every = $parent_task->repeat_every ? (int) $parent_task->repeat_every : 1;
+        $repeat_type = $parent_task->repeat_type ? $parent_task->repeat_type : "days";
+        $no_of_cycles = (int) $parent_task->no_of_cycles;
+        $no_of_cycles_completed = (int) $parent_task->no_of_cycles_completed;
+
+        $parent_date_for_orig = $parent_task->start_date ? $parent_task->start_date : ($parent_task->deadline ? $parent_task->deadline : $parent_task->created_date);
+        $orig_day = $parent_date_for_orig ? (int) date("j", strtotime($parent_date_for_orig)) : null;
+
+        $has_parent_start = !empty($parent_task->start_date) && $this->normalize_sql_date($parent_task->start_date);
+        $has_parent_deadline = !empty($parent_task->deadline) && $this->normalize_sql_date($parent_task->deadline);
+
+        // Previous dates from latest occurrence
+        $prev_start = $this->normalize_sql_date($latest_occurrence->start_date);
+        $prev_deadline = $this->normalize_sql_date($latest_occurrence->deadline);
+
+        if (!$prev_start && $has_parent_start) {
+            $prev_start = $this->normalize_sql_date($parent_task->start_date);
+        }
+        if (!$prev_deadline && $has_parent_deadline) {
+            $prev_deadline = $this->normalize_sql_date($parent_task->deadline);
+        }
+
+        $clone_start_date = null;
+        $clone_deadline = null;
+
+        if ($has_parent_start && $has_parent_deadline) {
+            $diff_of_deadline = (int) get_date_difference_in_days($this->normalize_sql_date($parent_task->start_date), $this->normalize_sql_date($parent_task->deadline));
+            $clone_start_date = add_period_to_date($prev_start, $repeat_every, $repeat_type, "Y-m-d", $orig_day);
+            $clone_deadline = add_period_to_date($clone_start_date, $diff_of_deadline, "days");
+        } else if ($has_parent_start && !$has_parent_deadline) {
+            $clone_start_date = add_period_to_date($prev_start, $repeat_every, $repeat_type, "Y-m-d", $orig_day);
+            $clone_deadline = null;
+        } else if (!$has_parent_start && $has_parent_deadline) {
+            $clone_start_date = null;
+            $clone_deadline = add_period_to_date($prev_deadline, $repeat_every, $repeat_type, "Y-m-d", $orig_day);
+        } else {
+            $base = $prev_start ?: ($prev_deadline ?: $this->get_today());
+            $clone_start_date = add_period_to_date($base, $repeat_every, $repeat_type, "Y-m-d", $orig_day);
+            $clone_deadline = $clone_start_date;
+        }
+
+        $next_date_base = $clone_start_date ? $clone_start_date : $clone_deadline;
+        $next_recurring_date_after = add_period_to_date($next_date_base, $repeat_every, $repeat_type, "Y-m-d", $orig_day);
+
+        $end_moment = $this->ci->Tasks_model->get_occurrence_end_moment($latest_occurrence);
+        $crm_now = $this->get_crm_now_string();
+        $is_due_now = ($crm_now >= $end_moment);
+
+        return array(
+            "parent_task_id" => (int) $parent_task->id,
+            "parent_title" => $parent_task->title,
+            "parent_start_date" => $parent_task->start_date,
+            "parent_deadline" => $parent_task->deadline,
+            "repeat_every" => $repeat_every,
+            "repeat_type" => $repeat_type,
+            "clone_start_date" => $clone_start_date,
+            "clone_deadline" => $clone_deadline,
+            "clone_end_time" => isset($parent_task->end_time) ? $parent_task->end_time : (isset($latest_occurrence->end_time) ? $latest_occurrence->end_time : null),
+            "next_recurring_date_after" => $next_recurring_date_after,
+            "no_of_cycles" => $no_of_cycles,
+            "no_of_cycles_completed" => $no_of_cycles_completed,
+            "latest_occurrence_id" => (int) $latest_occurrence->id,
+            "end_moment" => $end_moment,
+            "crm_now" => $crm_now,
+            "is_due_now" => $is_due_now
+        );
     }
 
     public function calculate_next_clone($task) {
@@ -712,7 +984,43 @@ class Cron_job {
             $this->init_runtime($options);
         }
 
+        $mode = $this->get_recurring_tasks_mode();
+        if ($mode === "after_end") {
+            $calc = $this->calculate_next_clone_after_end($task);
+            if (!$calc["is_due_now"]) {
+                return array(
+                    "status" => "skipped",
+                    "reason" => "Task #{$task->id} end moment {$calc["end_moment"]} has not passed yet.",
+                    "parent_task_id" => (int) $task->id,
+                    "clone_task_id" => null,
+                    "preview" => $calc
+                );
+            }
+            return $this->create_clone_from_calculated_data($task, $calc, $options);
+        }
+
         $calc = $this->calculate_next_clone($task);
+        if (!$calc["is_due_now"]) {
+            $recurring_task_data = array(
+                "next_recurring_date" => $calc["clone_start_date"],
+                "no_of_cycles_completed" => $calc["no_of_cycles_completed"]
+            );
+            $this->ci->Tasks_model->save_reminder_date($recurring_task_data, $task->id);
+            return array(
+                "status" => "skipped",
+                "reason" => $calc["cycle_limit_reached"]
+                    ? "Cycle limit reached. No clone was created."
+                    : "Task is not eligible yet. Calculated start date is {$calc["clone_start_date"]} and query date is {$calc["query_date"]}.",
+                "parent_task_id" => (int) $task->id,
+                "clone_task_id" => null,
+                "preview" => $calc
+            );
+        }
+
+        return $this->create_clone_from_calculated_data($task, $calc, $options);
+    }
+
+    public function create_clone_from_calculated_data($task, $calc, $options = array()) {
         $item = array(
             "status" => "skipped",
             "reason" => "",
@@ -743,19 +1051,6 @@ class Cron_job {
             return $item;
         }
 
-        if (!$calc["is_due_now"]) {
-            $item["reason"] = $calc["cycle_limit_reached"]
-                ? "Cycle limit reached. No clone was created."
-                : "Task is not eligible yet. Calculated start date is {$calc["clone_start_date"]} and query date is {$calc["query_date"]}.";
-            $recurring_task_data = array(
-                "next_recurring_date" => $calc["clone_start_date"],
-                "no_of_cycles_completed" => $calc["no_of_cycles_completed"]
-            );
-            $this->ci->Tasks_model->save_reminder_date($recurring_task_data, $task->id);
-            $this->cron_debug($item["reason"], "clone_skip", "warning", array("task_id" => $task->id, "parent_task_id" => $task->id));
-            return $item;
-        }
-
         $date_field = $calc["clone_start_date"] ? "start_date" : "deadline";
         $check_date = $calc["clone_start_date"] ? $calc["clone_start_date"] : $calc["clone_deadline"];
         $existing = $this->ci->Tasks_model->find_clone_for_occurrence($task->id, $check_date, $date_field);
@@ -764,7 +1059,7 @@ class Cron_job {
             $item["clone_task_id"] = (int) $existing->id;
             $item["reason"] = "SKIPPED: A clone already exists for this parent and recurring date. Existing clone #{$existing->id} has date {$check_date}.";
             $this->cron_debug($item["reason"], "clone_skip", "warning", array("task_id" => $task->id, "parent_task_id" => $task->id, "clone_task_id" => $existing->id));
-            if ($calc["next_recurring_date_after"]) {
+            if (!empty($calc["next_recurring_date_after"])) {
                 $recurring_task_data = array(
                     "next_recurring_date" => $calc["next_recurring_date_after"]
                 );
@@ -780,6 +1075,8 @@ class Cron_job {
             return $item;
         }
 
+        $end_time = isset($calc["clone_end_time"]) ? $calc["clone_end_time"] : (isset($task->end_time) ? $task->end_time : null);
+
         $new_task_data = array(
             "title" => $task->title,
             "description" => $task->description,
@@ -794,7 +1091,7 @@ class Cron_job {
             "collaborators" => $task->collaborators,
             "start_date" => $calc["clone_start_date"],
             "deadline" => $calc["clone_deadline"],
-            "end_time" => isset($task->end_time) ? $task->end_time : null,
+            "end_time" => $end_time,
             "created_by" => (int) $task->created_by,
             "parent_task_id" => (int) $task->id,
             "recurring_task_id" => (int) $task->id,

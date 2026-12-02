@@ -73,6 +73,47 @@
                             ?>
                             <label for="can_edit_tasks"><?php echo app_lang("can_edit_tasks"); ?></label>
                         </div>
+                        <div id="can_update_task_status_section" class="mt5 mb10">
+                            <label for="can_update_task_status_no" class="mb5 d-block"><?php echo app_lang("can_update_task_status"); ?></label>
+                            <div class="ml15">
+                                <div>
+                                    <?php
+                                    if (!isset($can_update_task_status) || is_null($can_update_task_status)) {
+                                        $can_update_task_status = "";
+                                    }
+                                    echo form_radio(array(
+                                        "id" => "can_update_task_status_no",
+                                        "name" => "can_update_task_status",
+                                        "value" => "",
+                                        "class" => "form-check-input",
+                                            ), $can_update_task_status, ($can_update_task_status === "") ? true : false);
+                                    ?>
+                                    <label for="can_update_task_status_no"><?php echo app_lang("no"); ?></label>
+                                </div>
+                                <div>
+                                    <?php
+                                    echo form_radio(array(
+                                        "id" => "can_update_task_status_assigned_or_collaborator",
+                                        "name" => "can_update_task_status",
+                                        "value" => "assigned_or_collaborator",
+                                        "class" => "form-check-input",
+                                            ), $can_update_task_status, ($can_update_task_status === "assigned_or_collaborator") ? true : false);
+                                    ?>
+                                    <label for="can_update_task_status_assigned_or_collaborator"><?php echo app_lang("yes_tasks_assigned_or_collaborator"); ?></label>
+                                </div>
+                                <div>
+                                    <?php
+                                    echo form_radio(array(
+                                        "id" => "can_update_task_status_all",
+                                        "name" => "can_update_task_status",
+                                        "value" => "all",
+                                        "class" => "form-check-input",
+                                            ), $can_update_task_status, ($can_update_task_status === "all") ? true : false);
+                                    ?>
+                                    <label for="can_update_task_status_all"><?php echo app_lang("yes_all_tasks"); ?></label>
+                                </div>
+                            </div>
+                        </div>
                         <div>
                             <?php
                             echo form_checkbox("can_delete_tasks", "1", $can_delete_tasks ? true : false, "id='can_delete_tasks' class='form-check-input'");

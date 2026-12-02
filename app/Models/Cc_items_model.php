@@ -33,6 +33,106 @@ class Cc_items_model extends Crud_model {
         return json_encode($values, JSON_UNESCAPED_UNICODE);
     }
 
+    protected function _attach_linked_task_statuses(&$rows) {
+        if (empty($rows) || !is_array($rows)) {
+            return;
+        }
+
+        $item_ids = array();
+        foreach ($rows as $row) {
+            if (!is_object($row)) {
+                continue;
+            }
+            $row->values = $this->decode_values($row->values_json);
+            $row->task_status = null;
+            $row->task_status_color = null;
+            if (!empty($row->id)) {
+                $item_ids[] = (int) $row->id;
+            }
+        }
+
+        $item_ids = array_values(array_unique($item_ids));
+        if (empty($item_ids)) {
+            return;
+        }
+
+        static $has_task_links = null;
+        if ($has_task_links === null) {
+            $has_task_links = function_exists('cc_has_task_links_table')
+                    ? cc_has_task_links_table()
+                    : (count($this->db->query("SHOW TABLES LIKE 'rise_cc_task_links'")->getResult()) > 0);
+        }
+
+        $items_table = $this->db->prefixTable("cc_items");
+        $tasks_table = $this->db->prefixTable("tasks");
+        $status_table = $this->db->prefixTable("task_status");
+
+        if ($has_task_links) {
+            $links_table = $this->db->prefixTable("cc_task_links");
+            $sql = "SELECT i.id AS item_id,
+                           t.id AS task_id,
+                           ts.key_name AS status_key_name,
+                           ts.title AS status_title,
+                           ts.color AS status_color,
+                           CASE WHEN t.id = i.task_id THEN 1 ELSE 0 END AS is_primary,
+                           COALESCE(l.id, 0) AS link_id
+                    FROM $items_table i
+                    LEFT JOIN $links_table l ON l.item_id = i.id
+                    INNER JOIN $tasks_table t ON (t.id = l.task_id OR t.id = i.task_id) AND t.deleted = 0
+                    LEFT JOIN $status_table ts ON ts.id = t.status_id AND ts.deleted = 0
+                    WHERE i.id IN ? AND i.deleted = 0
+                    ORDER BY is_primary DESC, link_id DESC, t.id DESC";
+            $linked_rows = $this->db->query($sql, array($item_ids))->getResult();
+        } else {
+            $sql = "SELECT i.id AS item_id,
+                           t.id AS task_id,
+                           ts.key_name AS status_key_name,
+                           ts.title AS status_title,
+                           ts.color AS status_color
+                    FROM $items_table i
+                    INNER JOIN $tasks_table t ON t.id = i.task_id AND t.deleted = 0
+                    LEFT JOIN $status_table ts ON ts.id = t.status_id AND ts.deleted = 0
+                    WHERE i.id IN ? AND i.deleted = 0";
+            $linked_rows = $this->db->query($sql, array($item_ids))->getResult();
+        }
+
+        $resolved_by_item = array();
+        foreach ($linked_rows as $lr) {
+            $iid = (int) $lr->item_id;
+            if (isset($resolved_by_item[$iid])) {
+                continue;
+            }
+            $label = "";
+            if (!empty($lr->status_key_name)) {
+                $translated = app_lang($lr->status_key_name);
+                $label = ($translated !== "" && $translated !== null) ? $translated : (string) $lr->status_title;
+            } else if (!empty($lr->status_title)) {
+                $label = (string) $lr->status_title;
+            }
+            $resolved_by_item[$iid] = array(
+                "task_id" => (int) $lr->task_id,
+                "task_status" => $label !== "" ? $label : null,
+                "task_status_color" => !empty($lr->status_color) ? (string) $lr->status_color : null
+            );
+        }
+
+        foreach ($rows as $row) {
+            if (!is_object($row)) {
+                continue;
+            }
+            $iid = (int) $row->id;
+            if (isset($resolved_by_item[$iid])) {
+                $row->task_id = $resolved_by_item[$iid]["task_id"];
+                $row->task_status = $resolved_by_item[$iid]["task_status"];
+                $row->task_status_color = $resolved_by_item[$iid]["task_status_color"];
+            } else {
+                $row->task_id = null;
+                $row->task_status = null;
+                $row->task_status_color = null;
+            }
+        }
+    }
+
     /**
      * One non-deleted item (values_json decoded into ->values) or null.
      */
@@ -44,13 +144,9 @@ class Cc_items_model extends Crud_model {
 
         $row = $this->db->table($this->table)->where("id", $id)->where("deleted", 0)->get(1)->getRow();
         if ($row) {
-            $row->values = $this->decode_values($row->values_json);
-            if (!empty($row->task_id)) {
-                $t = $this->db->query("SELECT id FROM rise_tasks WHERE id = ? AND deleted = 0", array((int) $row->task_id))->getRow();
-                if (!$t) {
-                    $row->task_id = null;
-                }
-            }
+            $rows = array($row);
+            $this->_attach_linked_task_statuses($rows);
+            $row = $rows[0];
         }
 
         return $row ? $row : null;
@@ -86,28 +182,7 @@ class Cc_items_model extends Crud_model {
         }
 
         $rows = $builder->orderBy("publish_date", "ASC")->orderBy("id", "ASC")->get()->getResult();
-
-        $task_ids = array();
-        foreach ($rows as $row) {
-            if (!empty($row->task_id)) {
-                $task_ids[] = (int) $row->task_id;
-            }
-        }
-        $valid_task_ids = array();
-        if (!empty($task_ids)) {
-            $t_res = $this->db->query("SELECT id FROM rise_tasks WHERE id IN ? AND deleted = 0", array($task_ids))->getResult();
-            foreach ($t_res as $t) {
-                $valid_task_ids[(int) $t->id] = true;
-            }
-        }
-
-        foreach ($rows as $key => $row) {
-            $row->values = $this->decode_values($row->values_json);
-            if (!empty($row->task_id) && !isset($valid_task_ids[(int) $row->task_id])) {
-                $row->task_id = null;
-            }
-            $rows[$key] = $row;
-        }
+        $this->_attach_linked_task_statuses($rows);
 
         return $rows;
     }
@@ -288,10 +363,7 @@ class Cc_items_model extends Crud_model {
 
         $rows = $this->_undated_builder($calendar_id, get_array_value($options, "q"))
                         ->orderBy("id", "ASC")->limit($limit, $offset)->get()->getResult();
-        foreach ($rows as $key => $row) {
-            $row->values = $this->decode_values($row->values_json);
-            $rows[$key] = $row;
-        }
+        $this->_attach_linked_task_statuses($rows);
 
         return $rows;
     }

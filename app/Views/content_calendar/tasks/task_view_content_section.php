@@ -23,10 +23,11 @@ if (!$user && class_exists('App\Models\Users_model')) {
 $user_id = ($user && isset($user->id)) ? (int)$user->id : 0;
 $is_admin = ($user && !empty($user->is_admin));
 $has_cc_edit = function_exists('cc_can') && cc_can('edit', $user);
+$has_cc_update_status = function_exists('cc_can') && cc_can('update_status', $user);
 $is_assignee = (!empty($model_info->assigned_to) && (int)$model_info->assigned_to === $user_id);
 $collab_ids = !empty($model_info->collaborators) ? array_filter(explode(',', (string)$model_info->collaborators)) : array();
 $is_collab = in_array((string)$user_id, $collab_ids, true);
-$can_change_status = ($is_admin || $has_cc_edit || $is_assignee || $is_collab);
+$can_change_status = ($is_admin || $has_cc_edit || $has_cc_update_status || $is_assignee || $is_collab);
 ?>
 
 <style>

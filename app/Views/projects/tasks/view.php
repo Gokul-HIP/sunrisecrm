@@ -90,35 +90,39 @@ $task_link = anchor(get_uri("projects/task_view/$model_info->id"), '<i data-feat
 <script type="text/javascript">
     $(document).ready(function () {
 
+<?php if ($can_edit_tasks) { ?>
         //make the checklist items sortable
         var $selector = $("#checklist-items");
-        Sortable.create($selector[0], {
-            animation: 150,
-            chosenClass: "sortable-chosen",
-            ghostClass: "sortable-ghost",
-            onUpdate: function (e) {
-                appLoader.show();
-                //prepare checklist items indexes 
-                var data = "";
-                $.each($selector.find(".checklist-item-row"), function (index, ele) {
-                    if (data) {
-                        data += ",";
-                    }
+        if ($selector.length) {
+            Sortable.create($selector[0], {
+                animation: 150,
+                chosenClass: "sortable-chosen",
+                ghostClass: "sortable-ghost",
+                onUpdate: function (e) {
+                    appLoader.show();
+                    //prepare checklist items indexes 
+                    var data = "";
+                    $.each($selector.find(".checklist-item-row"), function (index, ele) {
+                        if (data) {
+                            data += ",";
+                        }
 
-                    data += $(ele).attr("data-id") + "-" + parseInt(index + 1);
-                });
+                        data += $(ele).attr("data-id") + "-" + parseInt(index + 1);
+                    });
 
-                //update sort indexes
-                $.ajax({
-                    url: '<?php echo_uri("projects/save_checklist_items_sort") ?>',
-                    type: "POST",
-                    data: {sort_values: data},
-                    success: function () {
-                        appLoader.hide();
-                    }
-                });
-            }
-        });
+                    //update sort indexes
+                    $.ajax({
+                        url: '<?php echo_uri("projects/save_checklist_items_sort") ?>',
+                        type: "POST",
+                        data: {sort_values: data},
+                        success: function () {
+                            appLoader.hide();
+                        }
+                    });
+                }
+            });
+        }
+<?php } ?>
 
         //add a clickable link in task title.
         $("#ajaxModalTitle").append('<?php echo $task_link ?>');
@@ -438,7 +442,7 @@ $task_link = anchor(get_uri("projects/task_view/$model_info->id"), '<i data-feat
 </script>
 
 <?php
-if ($can_edit_tasks) {
+if ($can_edit_tasks || !empty($can_edit_task_status)) {
     echo view("projects/tasks/update_task_info_script");
 }
 ?>

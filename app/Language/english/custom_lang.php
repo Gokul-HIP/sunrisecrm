@@ -190,13 +190,15 @@ $lang["cc_title_required"] = "Title is required.";
 $lang["cc_core_cannot_remove"] = "Core columns can't be removed.";
 $lang["cc_core_cannot_hide"] = "Core columns can't be hidden.";
 $lang["cc_admins_full_access"] = "Admins always have full access.";
-$lang["cc_implied_view_note"] = "Anyone who is given Add, Edit, Delete, Manage options, Add client or Add column can also open the Content Calendar (view is implied). Administrators always have everything without being in a list.";
+$lang["cc_implied_view_note"] = "Anyone who is given Add, Edit, Update status, Delete, Manage options, Add client or Add column can also open the Content Calendar (view is implied). Administrators always have everything without being in a list.";
 $lang["cc_perm_view"] = "Who can view content";
 $lang["cc_perm_view_help"] = "Can open the Content Calendar and read everything.";
 $lang["cc_perm_add"] = "Who can add content";
 $lang["cc_perm_add_help"] = "Can add content and add months.";
 $lang["cc_perm_edit"] = "Who can edit content";
 $lang["cc_perm_edit_help"] = "Can edit content and special days.";
+$lang["cc_perm_update_status"] = "Who can update content calendar status";
+$lang["cc_perm_update_status_help"] = "Can open Content Calendar and change content status without full edit access.";
 $lang["cc_perm_delete"] = "Who can delete content";
 $lang["cc_perm_delete_help"] = "Can delete content.";
 $lang["cc_perm_manage_options"] = "Who can add and delete status, content type and goal options";
@@ -544,5 +546,13 @@ $lang["recurring_preview_will_create_n"] = "Will create %s more tasks: %s";
 $lang["recurring_preview_and_n_more"] = "and %s more";
 $lang["recurring_preview_repeats_until_off"] = "Repeats until you turn it off";
 $lang["recurring_preview_select_date"] = "Set a start date or deadline to preview recurring dates.";
+
+$lang["create_recurring_tasks_mode"] = "Recurring tasks creation timing";
+$lang["create_recurring_tasks_mode_after_end"] = "After previous occurrence ends (at end time or 07:00 next day)";
+$lang["create_recurring_tasks_mode_before_days"] = "Before start date (using days lead setting)";
+
+$lang["can_update_task_status"] = "Can update task status only";
+$lang["yes_tasks_assigned_or_collaborator"] = "Yes - tasks assigned to me or where I am a collaborator";
+$lang["yes_all_tasks"] = "Yes - all tasks";
 
 return $lang;

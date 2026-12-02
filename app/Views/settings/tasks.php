@@ -16,7 +16,27 @@
             </div>
         </div>
 
-        <div id="create_recurring_tasks_before_area" class="form-group <?php echo get_setting("enable_recurring_option_for_tasks") ? "" : "hide"; ?>">
+        <div id="create_recurring_tasks_mode_area" class="form-group <?php echo get_setting("enable_recurring_option_for_tasks") ? "" : "hide"; ?>">
+            <div class="row">
+                <label for="create_recurring_tasks_mode" class="col-md-3"><?php echo app_lang('create_recurring_tasks_mode'); ?> <span class="help" data-bs-toggle="tooltip" data-placement="left" title="<?php echo app_lang('cron_job_required'); ?>"><i data-feather='help-circle' class="icon-16"></i></span></label>
+                <div class="col-md-9">
+                    <?php
+                    $current_mode = get_setting('create_recurring_tasks_mode');
+                    if (!$current_mode) {
+                        $current_mode = "after_end";
+                    }
+                    echo form_dropdown(
+                            "create_recurring_tasks_mode", array(
+                        "after_end" => app_lang("create_recurring_tasks_mode_after_end"),
+                        "before_days" => app_lang("create_recurring_tasks_mode_before_days")
+                            ), $current_mode, "class='select2 mini' id='create_recurring_tasks_mode'"
+                    );
+                    ?>
+                </div>
+            </div>
+        </div>
+
+        <div id="create_recurring_tasks_before_area" class="form-group <?php echo (get_setting("enable_recurring_option_for_tasks") && get_setting("create_recurring_tasks_mode") === "before_days") ? "" : "hide"; ?>">
             <div class="row">
                 <label for="create_recurring_tasks_before" class=" col-md-3"><?php echo app_lang('create_recurring_tasks_before'); ?> <span class="help" data-bs-toggle="tooltip" data-placement="left" title="<?php echo app_lang('cron_job_required'); ?>"><i data-feather='help-circle' class="icon-16"></i></span></label>
                 <div class="col-md-9">
@@ -157,13 +177,23 @@
             data: <?php echo ($show_in_kanban_dropdown); ?>
         });
 
-        //show/hide recurring before area
-        $("#enable_recurring_option_for_tasks").select2().on("change", function () {
-            if ($(this).val() === "1") {
-                $("#create_recurring_tasks_before_area").removeClass("hide");
+        //show/hide recurring options area
+        function toggle_recurring_options() {
+            if ($("#enable_recurring_option_for_tasks").val() === "1") {
+                $("#create_recurring_tasks_mode_area").removeClass("hide");
+                if ($("#create_recurring_tasks_mode").val() === "before_days") {
+                    $("#create_recurring_tasks_before_area").removeClass("hide");
+                } else {
+                    $("#create_recurring_tasks_before_area").addClass("hide");
+                }
             } else {
+                $("#create_recurring_tasks_mode_area").addClass("hide");
                 $("#create_recurring_tasks_before_area").addClass("hide");
             }
-        });
+        }
+
+        $("#enable_recurring_option_for_tasks").select2().on("change", toggle_recurring_options);
+        $("#create_recurring_tasks_mode").select2().on("change", toggle_recurring_options);
+        toggle_recurring_options();
     });
 </script>

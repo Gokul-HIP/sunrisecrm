@@ -2534,7 +2534,7 @@
             var status = (item && item.status) ? String(item.status).trim() : "";
             var chevron = "<svg class='cc-pill-chevron' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'></polyline></svg>";
 
-            if (perms && perms.edit) {
+            if (perms && (perms.edit || perms.update_status)) {
                 if (!status) {
                     return "<button type='button' class='cc-pill cc-pill-btn cc-status-pill-btn cc-pill-empty' data-id='" + item.id + "' data-status='' aria-haspopup='listbox' aria-expanded='false' title='" + esc(L("cc_set_status") || "Set status") + "'>" +
                         "<span class='cc-pill-text'>" + esc(L("cc_no_status") || "No status") + "</span>" +
@@ -2553,15 +2553,40 @@
             }
         }
 
-        function taskChipHtml(taskId) {
+        function taskBadgeTextColor(bgHex) {
+            var m = /^#?([0-9a-fA-F]{6})$/.exec(String(bgHex || "").trim());
+            if (!m) {
+                return "#ffffff";
+            }
+            var hex = m[1];
+            var r = parseInt(hex.substr(0, 2), 16);
+            var g = parseInt(hex.substr(2, 2), 16);
+            var b = parseInt(hex.substr(4, 2), 16);
+            var yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
+            return yiq >= 165 ? "#111827" : "#ffffff";
+        }
+
+        function taskChipHtml(itemOrId) {
+            var isObj = itemOrId && typeof itemOrId === "object";
+            var taskId = isObj ? itemOrId.task_id : itemOrId;
+            var taskStatus = isObj ? itemOrId.task_status : null;
+            var taskStatusColor = isObj ? itemOrId.task_status_color : null;
             if (!taskId || !state.perms.can_see_tasks) {
                 return "";
             }
             var taskUrl = (urls.task_view_base || "projects/task_view/") + taskId;
-            return "<a href='" + esc(taskUrl) + "' class='cc-task-chip' target='_blank' rel='noopener noreferrer' title='Task #" + esc(taskId) + "'>" +
+            var chip = "<a href='" + esc(taskUrl) + "' class='cc-task-chip' target='_blank' rel='noopener noreferrer' title='Task #" + esc(taskId) + "'>" +
                 "<i data-feather='check-square' class='icon-12'></i> " +
                 "Task #" + esc(taskId) +
                 "</a>";
+            if (!taskStatus) {
+                return chip;
+            }
+            var bg = taskStatusColor || "#6c757d";
+            var fg = taskBadgeTextColor(bg);
+            return "<span class='cc-task-wrap'>" + chip +
+                "<span class='badge cc-task-status-badge' style='background-color:" + esc(bg) + "; color:" + esc(fg) + ";'>" + esc(taskStatus) + "</span>" +
+                "</span>";
         }
 
         function fileUrl(value) {
@@ -2893,7 +2918,7 @@
             var dateStr = item.date ? fmtLongDate(item.date) : (L("cc_undated_no_date") || "No date yet");
             var statusPill = statusPillHtml(item);
             var typePill = item.type ? pillHtml(item.type) : "";
-            var taskChip = (item.task_id && perms.can_see_tasks) ? taskChipHtml(item.task_id) : "";
+            var taskChip = (item.task_id && perms.can_see_tasks) ? taskChipHtml(item) : "";
             var pills = (statusPill ? statusPill : "") + (typePill ? (statusPill ? " " : "") + typePill : "") + (taskChip ? " " + taskChip : "");
             var special = (item.date && state.specialDays && state.specialDays[item.date]) ? state.specialDays[item.date] : "";
 
@@ -3117,7 +3142,7 @@
                 html += "<div class='cc-item' data-id='" + item.id + "'>";
                 var statusPill = statusPillHtml(item);
             var typePill = item.type ? pillHtml(item.type) : "";
-            var taskChip = (item.task_id && perms.can_see_tasks) ? taskChipHtml(item.task_id) : "";
+            var taskChip = (item.task_id && perms.can_see_tasks) ? taskChipHtml(item) : "";
             var pills = (statusPill ? statusPill : "") + (typePill ? (statusPill ? " " : "") + typePill : "") + (taskChip ? " " + taskChip : "");
                 if (pills) {
                     html += "<div class='cc-item-pills'>" + pills + "</div>";
@@ -3156,10 +3181,14 @@
                 return;
             }
 
+            var showTaskCol = !!(state.perms && state.perms.can_see_tasks);
             var html = "<table class='cc-table'><thead><tr>";
             $.each(columns, function (i, col) {
                 html += "<th scope='col'>" + esc(col.label) + "</th>";
             });
+            if (showTaskCol) {
+                html += "<th scope='col'>" + esc(L("task") || "Task") + "</th>";
+            }
             if (state.perms.edit) {
                 html += "<th scope='col'><span class='cc-sr'>" + esc(L("edit")) + "</span></th>";
             }
@@ -3173,7 +3202,7 @@
                     if (col.is_core && col.field_key === "type") {
                         cell = pillHtml(v);
                     } else if (col.is_core && col.field_key === "status") {
-                        cell = pillHtml(v);
+                        cell = statusPillHtml(item);
                     } else if (col.is_core && col.field_key === "title") {
                         cell = esc(v);
                     } else {
@@ -3181,6 +3210,10 @@
                     }
                     html += "<td>" + cell + "</td>";
                 });
+                if (showTaskCol) {
+                    var taskCell = item.task_id ? taskChipHtml(item) : "<span class='cc-muted'>-</span>";
+                    html += "<td>" + taskCell + "</td>";
+                }
                 if (state.perms.edit) {
                     html += "<td><a class='cc-btn cc-btn-sm' href='" + esc(itemFormUrl(item.id)) + "'>" + esc(L("edit")) + "</a></td>";
                 }
@@ -3189,6 +3222,9 @@
 
             html += "</tbody></table>";
             $("#cc-table-wrap").html(html);
+            if (window.feather) {
+                feather.replace();
+            }
         }
 
         /* ---------- column designer ---------- */

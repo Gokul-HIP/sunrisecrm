@@ -31,7 +31,7 @@ $point_display = get_task_point_display($model_info);
                                 if ($point_display["is_reduced"]) {
                                     echo "<span class='badge task-points-badge mr5' title='" . htmlspecialchars($point_display["reduction_reason"]) . "'>" . app_lang("earned_points") . ": " . format_task_point_value($point_display["earned_points"]) . "</span>";
                                 }
-                                echo "<span class='badge' style='background:$model_info->status_color; '>" . get_update_task_info_anchor_data($model_info, "status", $can_edit_tasks) . "</span>";
+                                echo "<span class='badge' style='background:$model_info->status_color; '>" . get_update_task_info_anchor_data($model_info, "status", (!empty($can_edit_tasks) || !empty($can_edit_task_status))) . "</span>";
                                 ?>
                             </p>
                         </div>

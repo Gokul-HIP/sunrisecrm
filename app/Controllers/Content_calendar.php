@@ -125,6 +125,7 @@ class Content_calendar extends Security_Controller {
             "view" => cc_can("view"),
             "add" => cc_can("add"),
             "edit" => cc_can("edit"),
+            "update_status" => cc_can("update_status"),
             "delete" => cc_can("delete"),
             "manage_options" => cc_can("manage_options"),
             "add_client" => cc_can("add_client"),
@@ -173,6 +174,8 @@ class Content_calendar extends Security_Controller {
             "status" => $item->status,
             "title" => $item->title,
             "task_id" => !empty($item->task_id) ? (int) $item->task_id : null,
+            "task_status" => !empty($item->task_status) ? (string) $item->task_status : null,
+            "task_status_color" => !empty($item->task_status_color) ? (string) $item->task_status_color : null,
             "src_date_text" => (isset($item->values["_src_date_text"]) && is_scalar($item->values["_src_date_text"])) ? (string) $item->values["_src_date_text"] : "",
             "values" => (object) $item->values
         );
@@ -460,6 +463,7 @@ class Content_calendar extends Security_Controller {
         $view_data["form_values"] = $form_values;
         $view_data["no_date"] = ($item && !$item->publish_date) ? true : false;
         $view_data["can_manage_options"] = cc_can("manage_options");
+        $view_data["can_see_tasks"] = ($this->login_user->is_admin || $this->login_user->user_type === "staff" || get_setting("client_can_view_tasks"));
         $view_data["back_url"] = $this->_month_url($calendar_id, $form_values["date"]);
         $view_data["colors"] = $this->_colors_for($all_columns);
         $view_data["cc_config"] = array(
@@ -826,7 +830,7 @@ class Content_calendar extends Security_Controller {
      */
     function set_status() {
         $this->_require_post();
-        $this->_require_can("edit");
+        $this->_require_can_any(array("edit", "update_status"));
 
         $id = (int) $this->request->getPost("id");
         if (!$id) {
@@ -2564,16 +2568,17 @@ class Content_calendar extends Security_Controller {
             return;
         }
 
-        // Permissions: Admin, CC edit, Assignee, Collaborator
+        // Permissions: Admin, CC edit, CC update_status, Assignee, Collaborator
         $user = $this->login_user;
         $user_id = $user ? (int)$user->id : 0;
         $is_admin = !empty($user->is_admin);
         $has_cc_edit = function_exists('cc_can') && cc_can('edit', $user);
+        $has_cc_update_status = function_exists('cc_can') && cc_can('update_status', $user);
         $is_assignee = ((int)$task->assigned_to === $user_id);
         $collabs = array_filter(explode(',', (string)$task->collaborators));
         $is_collab = in_array((string)$user_id, $collabs, true);
 
-        if (!($is_admin || $has_cc_edit || $is_assignee || $is_collab)) {
+        if (!($is_admin || $has_cc_edit || $has_cc_update_status || $is_assignee || $is_collab)) {
             $this->response->setStatusCode(403);
             echo json_encode(array("success" => false, "message" => "Forbidden"));
             return;

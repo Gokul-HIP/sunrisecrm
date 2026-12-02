@@ -924,6 +924,74 @@ class Security_Controller extends App_Controller {
         }
     }
 
+    protected function is_user_member_of_project($project_id = 0) {
+        $project_id = (int) $project_id;
+        if ($project_id <= 0) {
+            return false;
+        }
+        if ($this->login_user->user_type == "staff") {
+            if ($this->can_manage_all_projects()) {
+                return true;
+            }
+            static $member_projects_cache = array();
+            $user_id = (int) $this->login_user->id;
+            if (!isset($member_projects_cache[$user_id])) {
+                $db = db_connect();
+                $pm_table = $db->prefixTable("project_members");
+                $rows = $db->query("SELECT project_id FROM $pm_table WHERE deleted=0 AND user_id=?", array($user_id))->getResult();
+                $map = array();
+                foreach ($rows as $row) {
+                    $map[(int) $row->project_id] = true;
+                }
+                $member_projects_cache[$user_id] = $map;
+            }
+            return !empty($member_projects_cache[$user_id][$project_id]);
+        }
+
+        // Client fallback: verify project belongs to client
+        static $client_projects_cache = array();
+        $client_id = (int) ($this->login_user->client_id ?? 0);
+        if ($client_id <= 0) {
+            return false;
+        }
+        if (!isset($client_projects_cache[$client_id])) {
+            $db = db_connect();
+            $projects_table = $db->prefixTable("projects");
+            $rows = $db->query("SELECT id FROM $projects_table WHERE deleted=0 AND client_id=?", array($client_id))->getResult();
+            $map = array();
+            foreach ($rows as $row) {
+                $map[(int) $row->id] = true;
+            }
+            $client_projects_cache[$client_id] = $map;
+        }
+        return !empty($client_projects_cache[$client_id][$project_id]);
+    }
+
+    protected function can_edit_tasks_in_project($project_id = 0) {
+        if ($this->login_user->user_type == "staff") {
+            if ($this->can_manage_all_projects()) {
+                return true;
+            }
+            if (get_array_value($this->login_user->permissions, "can_edit_tasks") == "1") {
+                return $this->is_user_member_of_project($project_id);
+            }
+            return false;
+        }
+        return get_setting("client_can_edit_tasks") && $this->is_user_member_of_project($project_id);
+    }
+
+    protected function can_edit_task_status($task_info = null) {
+        if (!$task_info) {
+            return false;
+        }
+        $project_id = is_object($task_info) ? (int) ($task_info->project_id ?? 0) : 0;
+        $is_member = $project_id > 0 ? $this->is_user_member_of_project($project_id) : $this->is_user_a_project_member;
+        if ($this->login_user->user_type == "staff") {
+            return can_edit_this_task_status($task_info, $this->login_user, $is_member);
+        }
+        return get_setting("client_can_edit_tasks") && $is_member;
+    }
+
     protected function can_view_subscriptions($client_id = 0) {
         if ($this->login_user->user_type == "staff") {
             if ($this->login_user->is_admin || get_array_value($this->login_user->permissions, "subscription") === "all" || get_array_value($this->login_user->permissions, "subscription") === "read_only") {

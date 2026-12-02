@@ -4381,6 +4381,7 @@ class Projects extends Security_Controller {
         }
 
         $view_data['can_edit_tasks'] = $this->can_edit_tasks();
+        $view_data['can_edit_task_status'] = $this->can_edit_task_status($model_info);
         $view_data['can_comment_on_tasks'] = $this->can_comment_on_tasks();
 
         $view_data['model_info'] = $model_info;
@@ -5234,7 +5235,7 @@ class Projects extends Security_Controller {
         }
 
         $status = "";
-        if ($this->can_edit_tasks()) {
+        if ($this->can_edit_task_status($data)) {
             $status = js_anchor("<span class='$checkbox_class mr15 float-start'></span>", array('title' => "", "data-id" => $data->id, "data-value" => $data->status_key_name === "done" ? "1" : "3", "data-act" => "update-sub-task-status-checkbox"));
         }
 
@@ -5253,30 +5254,44 @@ class Projects extends Security_Controller {
 
     function save_task_status($id = 0) {
         validate_numeric_value($id);
+        $task_info = $this->Tasks_model->get_details(array("id" => $id))->getRow();
+        if (!$task_info || empty($task_info->id)) {
+            app_redirect("forbidden");
+        }
+
+        $this->init_project_permission_checker($task_info->project_id);
+        if (!$this->can_edit_task_status($task_info)) {
+            app_redirect("forbidden");
+        }
+
         $status_id = $this->request->getPost('value');
+        if (!$status_id || !is_numeric($status_id)) {
+            echo json_encode(array("success" => false, 'message' => app_lang('error_occurred')));
+            return false;
+        }
+        $status_id = (int) $status_id;
+        $status_info = $this->Task_status_model->get_one($status_id);
+        if (!$status_info || empty($status_info->id) || !empty($status_info->deleted)) {
+            echo json_encode(array("success" => false, 'message' => app_lang('error_occurred')));
+            return false;
+        }
+
         $data = array(
             "status_id" => $status_id
         );
 
         $this->check_sub_tasks_statuses($status_id, $id);
 
-        $task_info = $this->Tasks_model->get_details(array("id" => $id))->getRow();
-
-        $this->init_project_permission_checker($task_info->project_id);
-        if (!(($this->login_user->user_type == "staff" && can_edit_this_task_status($task_info->assigned_to)) || ($this->login_user->user_type == "client" && $this->can_edit_tasks()))) {
-            app_redirect("forbidden");
-        }
-
         $done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
         $in_review_status_id = function_exists('get_in_review_task_status_id') ? (int) get_in_review_task_status_id() : 0;
         $changes_status_id = function_exists('get_changes_task_status_id') ? (int) get_changes_task_status_id() : 0;
 
-        if ($changes_status_id && (int) $status_id === $changes_status_id && get_setting("task_review_workflow_enabled")) {
+        if ($changes_status_id && $status_id === $changes_status_id && get_setting("task_review_workflow_enabled")) {
             echo json_encode(array("success" => false, 'message' => app_lang("changes_status_can_only_be_set_via_review_queue")));
             return false;
         }
 
-        if ($task_info->status_id !== $status_id) {
+        if ((int) $task_info->status_id !== $status_id) {
             $data["status_changed_at"] = get_current_utc_time();
             if (function_exists('apply_review_stamp_on_status_change')) {
                 apply_review_stamp_on_status_change($task_info, $status_id, $data, $data["status_changed_at"]);
@@ -5290,7 +5305,7 @@ class Projects extends Security_Controller {
 
         if ($save_id) {
             $task_info = $this->Tasks_model->get_details(array("id" => $id))->getRow();
-            echo json_encode(array("success" => true, "data" => (($this->request->getPost("type") == "sub_task") ? $this->_make_sub_task_row($task_info, "data") : $this->_task_row_data($save_id)), 'id' => $save_id, "message" => app_lang('record_saved')));
+            echo json_encode(array("success" => true, "data" => (($this->request->getPost("type") == "sub_task") ? $this->_make_sub_task_row($task_info, "data") : $this->_task_row_data($save_id)), 'id' => $save_id, "message" => app_lang('record_saved'), "status_color" => $task_info->status_color));
 
             if (get_setting("task_review_workflow_enabled")) {
                 if ((int) $status_id === $in_review_status_id) {
@@ -5429,17 +5444,18 @@ class Projects extends Security_Controller {
     /* upadate a task status */
 
     function save_task_sort_and_status() {
-        $project_id = $this->request->getPost('project_id');
-        $this->init_project_permission_checker($project_id);
-
         $this->validate_submitted_data(array(
             "id" => "required|numeric"
         ));
 
-        $id = $this->request->getPost('id');
+        $id = (int) $this->request->getPost('id');
         $task_info = $this->Tasks_model->get_one($id);
+        if (!$task_info || empty($task_info->id) || !empty($task_info->deleted)) {
+            app_redirect("forbidden");
+        }
 
-        if (($this->login_user->user_type == "staff" && !can_edit_this_task_status($task_info->assigned_to)) || ($this->login_user->user_type == "client" && !$this->can_edit_tasks())) {
+        $this->init_project_permission_checker($task_info->project_id);
+        if (!$this->can_edit_task_status($task_info)) {
             app_redirect("forbidden");
         }
 
@@ -5448,20 +5464,35 @@ class Projects extends Security_Controller {
         $in_review_status_id = function_exists('get_in_review_task_status_id') ? (int) get_in_review_task_status_id() : 0;
         $changes_status_id = function_exists('get_changes_task_status_id') ? (int) get_changes_task_status_id() : 0;
 
-        if ($status_id && $changes_status_id && (int) $status_id === $changes_status_id && get_setting("task_review_workflow_enabled")) {
-            echo json_encode(array("success" => false, 'message' => app_lang("changes_status_can_only_be_set_via_review_queue")));
-            return false;
+        if ($status_id !== null && $status_id !== "") {
+            if (!is_numeric($status_id)) {
+                echo json_encode(array("success" => false, 'message' => app_lang('error_occurred')));
+                return false;
+            }
+            $status_id = (int) $status_id;
+            $status_info = $this->Task_status_model->get_one($status_id);
+            if (!$status_info || empty($status_info->id) || !empty($status_info->deleted)) {
+                echo json_encode(array("success" => false, 'message' => app_lang('error_occurred')));
+                return false;
+            }
+
+            if ($changes_status_id && $status_id === $changes_status_id && get_setting("task_review_workflow_enabled")) {
+                echo json_encode(array("success" => false, 'message' => app_lang("changes_status_can_only_be_set_via_review_queue")));
+                return false;
+            }
+
+            $this->check_sub_tasks_statuses($status_id, $id);
         }
 
-        $this->check_sub_tasks_statuses($status_id, $id);
+        $sort = $this->request->getPost('sort');
         $data = array(
-            "sort" => $this->request->getPost('sort')
+            "sort" => is_numeric($sort) ? (int) $sort : (int) $task_info->sort
         );
 
         if ($status_id) {
             $data["status_id"] = $status_id;
 
-            if ($task_info->status_id !== $status_id) {
+            if ((int) $task_info->status_id !== $status_id) {
                 $data["status_changed_at"] = get_current_utc_time();
                 if (function_exists('apply_review_stamp_on_status_change')) {
                     apply_review_stamp_on_status_change($task_info, $status_id, $data, $data["status_changed_at"]);
@@ -5485,6 +5516,7 @@ class Projects extends Security_Controller {
                 }
                 log_notification("project_task_updated", array("project_id" => $task_info->project_id, "task_id" => $save_id, "activity_log_id" => get_array_value($data, "activity_log_id")));
             }
+            echo json_encode(array("success" => true, "id" => $save_id));
         } else {
             echo json_encode(array("success" => false, app_lang('error_occurred')));
         }
@@ -6034,7 +6066,7 @@ class Projects extends Security_Controller {
             ? task_status_changed_at_html(isset($data->status_changed_at) ? $data->status_changed_at : null)
             : "";
 
-        if (($this->login_user->user_type == "staff" && can_edit_this_task_status($data->assigned_to, $this->login_user)) || ($this->login_user->user_type == "client" && $this->can_edit_tasks())) {
+        if ($this->can_edit_task_status($data)) {
             //show changeable status checkbox and link to team members
             $check_status = js_anchor("<span class='$checkbox_class mr15 float-start'></span>", array('title' => "", "class" => "js-task", "data-id" => $data->id, "data-value" => $data->status_key_name === "done" ? "1" : "3", "data-act" => "update-task-status-checkbox")) . $data->id;
             $status_label = js_anchor($data->status_key_name ? app_lang($data->status_key_name) : $data->status_title, array('title' => "", "class" => "", "data-id" => $data->id, "data-value" => $data->status_id, "data-act" => "update-task-status"));
@@ -6098,7 +6130,7 @@ class Projects extends Security_Controller {
         $gained_points_value = format_task_point_value(get_task_gained_points_value($data));
 
         $options = "";
-        if ($this->can_edit_tasks()) {
+        if ($this->can_edit_tasks_in_project($data->project_id)) {
             $options .= modal_anchor(get_uri("projects/task_modal_form"), "<i data-feather='edit' class='icon-16'></i>", array("class" => "edit", "title" => app_lang('edit_task'), "data-post-id" => $data->id));
         }
         if ($this->can_delete_this_task($data)) {
@@ -7306,6 +7338,32 @@ class Projects extends Security_Controller {
             //extract the values from the comma separated string
             $sort_array = explode(",", $sort_values);
 
+            $task_id = 0;
+            foreach ($sort_array as $value) {
+                $sort_item = explode("-", $value); //extract id and sort value
+                $id = get_array_value($sort_item, 0);
+                validate_numeric_value($id);
+
+                $checklist_item = $this->Checklist_items_model->get_one($id);
+                if (!$checklist_item || empty($checklist_item->id)) {
+                    app_redirect("forbidden");
+                }
+
+                if (!$task_id) {
+                    $task_id = (int) $checklist_item->task_id;
+                    $task_info = $this->Tasks_model->get_one($task_id);
+                    if (!$task_info || empty($task_info->id)) {
+                        app_redirect("forbidden");
+                    }
+                    $this->init_project_permission_checker($task_info->project_id);
+                    if (!$this->can_edit_tasks()) {
+                        app_redirect("forbidden");
+                    }
+                } else if ((int) $checklist_item->task_id !== $task_id) {
+                    app_redirect("forbidden");
+                }
+            }
+
             //update the value in db
             foreach ($sort_array as $value) {
                 $sort_item = explode("-", $value); //extract id and sort value
@@ -7315,7 +7373,7 @@ class Projects extends Security_Controller {
 
                 validate_numeric_value($id);
 
-                $data = array("sort" => $sort);
+                $data = array("sort" => is_numeric($sort) ? (int) $sort : 0);
                 $this->Checklist_items_model->ci_save($data, $id);
             }
         }

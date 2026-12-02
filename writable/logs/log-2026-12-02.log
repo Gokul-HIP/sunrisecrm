@@ -1,0 +1,116 @@
+ERROR - 2026-12-02 06:26:32 --> mysqli_sql_exception: Unknown column 'status_id' in 'INSERT INTO' in \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php:295
+Stack trace:
+#0 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php(295): mysqli->query('INSERT INTO `ri...', 0)
+#1 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(691): CodeIgniter\Database\MySQLi\Connection->execute('INSERT INTO `ri...')
+#2 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(605): CodeIgniter\Database\BaseConnection->simpleQuery('INSERT INTO `ri...')
+#3 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseBuilder.php(2309): CodeIgniter\Database\BaseConnection->query('INSERT INTO `ri...', Array, false)
+#4 C:\Users\gokul\.gemini\antigravity\brain\94da761e-743b-45b1-9d82-394543076db3\scratch\verify_task_status_and_cc_php.php(49): CodeIgniter\Database\BaseBuilder->insert(Array)
+#5 {main}
+ERROR - 2026-12-02 06:26:53 --> mysqli_sql_exception: Table 'sunrisecrmnew.rise_comments' doesn't exist in \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php:295
+Stack trace:
+#0 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php(295): mysqli->query('DELETE FROM `ri...', 0)
+#1 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(691): CodeIgniter\Database\MySQLi\Connection->execute('DELETE FROM `ri...')
+#2 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(605): CodeIgniter\Database\BaseConnection->simpleQuery('DELETE FROM `ri...')
+#3 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseBuilder.php(2791): CodeIgniter\Database\BaseConnection->query('DELETE FROM `ri...', Array, false)
+#4 C:\Users\gokul\.gemini\antigravity\brain\94da761e-743b-45b1-9d82-394543076db3\scratch\verify_task_status_and_cc_php.php(273): CodeIgniter\Database\BaseBuilder->delete()
+#5 {main}
+ERROR - 2026-12-02 00:27:31 --> mysqli_sql_exception: Table 'sunrisecrmnew.rise_rise_cc_items' doesn't exist in \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php:295
+Stack trace:
+#0 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php(295): mysqli->query('SELECT i.id AS ...', 0)
+#1 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(691): CodeIgniter\Database\MySQLi\Connection->execute('SELECT i.id AS ...')
+#2 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(605): CodeIgniter\Database\BaseConnection->simpleQuery('SELECT i.id AS ...')
+#3 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Models\Cc_items_model.php(85): CodeIgniter\Database\BaseConnection->query('SELECT i.id AS ...', Array)
+#4 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Models\Cc_items_model.php(148): App\Models\Cc_items_model->_attach_linked_task_statuses(Array)
+#5 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Helpers\content_calendar_helper.php(855): App\Models\Cc_items_model->get_active(41268)
+#6 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Views\content_calendar\tasks\task_view_content_section.php(7): cc_get_task_link_info(26061)
+#7 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\View\View.php(213): include('\\\\WSL.LOCALHOST...')
+#8 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\View\View.php(216): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+#9 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Common.php(1184): CodeIgniter\View\View->render('content_calenda...', Array, true)
+#10 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Views\projects\tasks\task_view_data.php(219): view('content_calenda...', Array)
+#11 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\View\View.php(213): include('\\\\WSL.LOCALHOST...')
+#12 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\View\View.php(216): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+#13 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Common.php(1184): CodeIgniter\View\View->render('projects/tasks/...', Array, true)
+#14 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Views\projects\tasks\view.php(71): view('projects/tasks/...')
+#15 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\View\View.php(213): include('\\\\WSL.LOCALHOST...')
+#16 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\View\View.php(216): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+#17 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Common.php(1184): CodeIgniter\View\View->render('projects/tasks/...', Array, true)
+#18 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Libraries\Template.php(38): view('projects/tasks/...', Array)
+#19 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Controllers\Projects.php(4475): App\Libraries\Template->view('projects/tasks/...', Array)
+#20 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\CodeIgniter.php(934): App\Controllers\Projects->task_view()
+#21 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\CodeIgniter.php(499): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\Projects))
+#22 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\CodeIgniter.php(368): CodeIgniter\CodeIgniter->handleRequest(NULL, Object(Config\Cache), false)
+#23 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\index.php(80): CodeIgniter\CodeIgniter->run()
+#24 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Commands\Server\rewrite.php(47): require_once('\\\\WSL.LOCALHOST...')
+#25 {main}
+ERROR - 2026-12-02 00:27:31 --> cc_get_task_link_info error: Call to a member function getResult() on false
+ERROR - 2026-12-02 00:27:50 --> mysqli_sql_exception: Table 'sunrisecrmnew.rise_rise_cc_items' doesn't exist in \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php:295
+Stack trace:
+#0 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php(295): mysqli->query('SELECT i.id AS ...', 0)
+#1 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(691): CodeIgniter\Database\MySQLi\Connection->execute('SELECT i.id AS ...')
+#2 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(605): CodeIgniter\Database\BaseConnection->simpleQuery('SELECT i.id AS ...')
+#3 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Models\Cc_items_model.php(85): CodeIgniter\Database\BaseConnection->query('SELECT i.id AS ...', Array)
+#4 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Models\Cc_items_model.php(148): App\Models\Cc_items_model->_attach_linked_task_statuses(Array)
+#5 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Helpers\content_calendar_helper.php(855): App\Models\Cc_items_model->get_active(41267)
+#6 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Views\content_calendar\tasks\task_view_content_section.php(7): cc_get_task_link_info(26038)
+#7 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\View\View.php(213): include('\\\\WSL.LOCALHOST...')
+#8 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\View\View.php(216): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+#9 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Common.php(1184): CodeIgniter\View\View->render('content_calenda...', Array, true)
+#10 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Views\projects\tasks\task_view_data.php(219): view('content_calenda...', Array)
+#11 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\View\View.php(213): include('\\\\WSL.LOCALHOST...')
+#12 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\View\View.php(216): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+#13 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Common.php(1184): CodeIgniter\View\View->render('projects/tasks/...', Array, true)
+#14 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Views\projects\tasks\view.php(71): view('projects/tasks/...')
+#15 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\View\View.php(213): include('\\\\WSL.LOCALHOST...')
+#16 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\View\View.php(216): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+#17 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Common.php(1184): CodeIgniter\View\View->render('projects/tasks/...', Array, true)
+#18 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Libraries\Template.php(38): view('projects/tasks/...', Array)
+#19 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Controllers\Projects.php(4475): App\Libraries\Template->view('projects/tasks/...', Array)
+#20 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\CodeIgniter.php(934): App\Controllers\Projects->task_view()
+#21 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\CodeIgniter.php(499): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\Projects))
+#22 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\CodeIgniter.php(368): CodeIgniter\CodeIgniter->handleRequest(NULL, Object(Config\Cache), false)
+#23 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\index.php(80): CodeIgniter\CodeIgniter->run()
+#24 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Commands\Server\rewrite.php(47): require_once('\\\\WSL.LOCALHOST...')
+#25 {main}
+ERROR - 2026-12-02 00:27:50 --> cc_get_task_link_info error: Call to a member function getResult() on false
+ERROR - 2026-12-02 06:28:02 --> mysqli_sql_exception: Table 'sunrisecrmnew.rise_rise_cc_items' doesn't exist in \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php:295
+Stack trace:
+#0 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php(295): mysqli->query('SELECT i.id AS ...', 0)
+#1 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(691): CodeIgniter\Database\MySQLi\Connection->execute('SELECT i.id AS ...')
+#2 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(605): CodeIgniter\Database\BaseConnection->simpleQuery('SELECT i.id AS ...')
+#3 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Models\Cc_items_model.php(85): CodeIgniter\Database\BaseConnection->query('SELECT i.id AS ...', Array)
+#4 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Models\Cc_items_model.php(185): App\Models\Cc_items_model->_attach_linked_task_statuses(Array)
+#5 C:\Users\gokul\.gemini\antigravity\brain\94da761e-743b-45b1-9d82-394543076db3\scratch\verify_task_status_and_cc_php.php(236): App\Models\Cc_items_model->get_details(Array)
+#6 {main}
+ERROR - 2026-12-02 00:28:04 --> mysqli_sql_exception: Table 'sunrisecrmnew.rise_rise_cc_items' doesn't exist in \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php:295
+Stack trace:
+#0 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php(295): mysqli->query('SELECT i.id AS ...', 0)
+#1 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(691): CodeIgniter\Database\MySQLi\Connection->execute('SELECT i.id AS ...')
+#2 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(605): CodeIgniter\Database\BaseConnection->simpleQuery('SELECT i.id AS ...')
+#3 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Models\Cc_items_model.php(85): CodeIgniter\Database\BaseConnection->query('SELECT i.id AS ...', Array)
+#4 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Models\Cc_items_model.php(185): App\Models\Cc_items_model->_attach_linked_task_statuses(Array)
+#5 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Controllers\Content_calendar.php(665): App\Models\Cc_items_model->get_details(Array)
+#6 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\CodeIgniter.php(934): App\Controllers\Content_calendar->page_data()
+#7 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\CodeIgniter.php(499): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\Content_calendar))
+#8 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\CodeIgniter.php(368): CodeIgniter\CodeIgniter->handleRequest(NULL, Object(Config\Cache), false)
+#9 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\index.php(80): CodeIgniter\CodeIgniter->run()
+#10 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Commands\Server\rewrite.php(47): require_once('\\\\WSL.LOCALHOST...')
+#11 {main}
+CRITICAL - 2026-12-02 00:28:04 --> Call to a member function getResult() on false
+in APPPATH\Models\Cc_items_model.php on line 85.
+ 1 APPPATH\Models\Cc_items_model.php(185): App\Models\Cc_items_model->_attach_linked_task_statuses([...])
+ 2 APPPATH\Controllers\Content_calendar.php(665): App\Models\Cc_items_model->get_details([...])
+ 3 SYSTEMPATH\CodeIgniter.php(934): App\Controllers\Content_calendar->page_data()
+ 4 SYSTEMPATH\CodeIgniter.php(499): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\Content_calendar))
+ 5 SYSTEMPATH\CodeIgniter.php(368): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
+ 6 FCPATH\index.php(80): CodeIgniter\CodeIgniter->run()
+ 7 SYSTEMPATH\Commands\Server\rewrite.php(47): require_once('FCPATH\\index.php')
+CRITICAL - 2026-12-02 00:35:33 --> Undefined property: stdClass::$is_admin
+in APPPATH\Controllers\Security_Controller.php on line 71.
+ 1 APPPATH\Controllers\Security_Controller.php(71): CodeIgniter\Debug\Exceptions->errorHandler(2, 'Undefined property: stdClass::$is_admin', 'APPPATH\\Controllers\\Security_Controller.php', 71)
+ 2 APPPATH\Controllers\Security_Controller.php(53): App\Controllers\Security_Controller->get_access_info('message_permission')
+ 3 APPPATH\Controllers\Messages.php(9): App\Controllers\Security_Controller->init_permission_checker('message_permission')
+ 4 SYSTEMPATH\CodeIgniter.php(906): App\Controllers\Messages->__construct()
+ 5 SYSTEMPATH\CodeIgniter.php(490): CodeIgniter\CodeIgniter->createController()
+ 6 SYSTEMPATH\CodeIgniter.php(368): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
+ 7 FCPATH\index.php(80): CodeIgniter\CodeIgniter->run()
+ 8 SYSTEMPATH\Commands\Server\rewrite.php(47): require_once('FCPATH\\index.php')

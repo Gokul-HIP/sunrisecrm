@@ -1163,7 +1163,7 @@ class Tasks_model extends Crud_model {
             WHERE $tasks_table.deleted=0 $where $custom_fields_where 
             GROUP BY $tasks_table.status_id";
         } else {
-            $sql = "SELECT $tasks_table.id, $tasks_table.title, $tasks_table.start_date, $tasks_table.deadline, $tasks_table.end_time, $tasks_table.points, $tasks_table.status_changed_at, $tasks_table.sort, IF($tasks_table.sort!=0, $tasks_table.sort, $tasks_table.id) AS new_sort, $tasks_table.assigned_to, $tasks_table.labels, $tasks_table.status_id, $tasks_table.project_id, CONCAT($users_table.first_name, ' ',$users_table.last_name) AS assigned_to_user, $tasks_table.priority_id, $projects.title AS project_title, (SELECT $clients_table.company_name FROM $clients_table WHERE id=(SELECT $projects.client_id FROM $projects WHERE $projects.id=$tasks_table.project_id)) AS client_name, $projects.project_type AS project_type,
+            $sql = "SELECT $tasks_table.id, $tasks_table.title, $tasks_table.start_date, $tasks_table.deadline, $tasks_table.end_time, $tasks_table.points, $tasks_table.status_changed_at, $tasks_table.sort, IF($tasks_table.sort!=0, $tasks_table.sort, $tasks_table.id) AS new_sort, $tasks_table.assigned_to, $tasks_table.collaborators, $tasks_table.labels, $tasks_table.status_id, $tasks_table.project_id, CONCAT($users_table.first_name, ' ',$users_table.last_name) AS assigned_to_user, $tasks_table.priority_id, $projects.title AS project_title, (SELECT $clients_table.company_name FROM $clients_table WHERE id=(SELECT $projects.client_id FROM $projects WHERE $projects.id=$tasks_table.project_id)) AS client_name, $projects.project_type AS project_type,
                 $task_priority_table.title AS priority_title, $task_priority_table.icon AS priority_icon, $task_priority_table.color AS priority_color,
                 $users_table.image as assigned_to_avatar, $tasks_table.parent_task_id, sub_tasks_table.id AS has_sub_tasks, parent_tasks_table.title AS parent_task_title, $notifications_table.id AS unread, 
                 (SELECT COUNT($checklist_items_table.id) FROM $checklist_items_table WHERE $checklist_items_table.deleted=0 AND $checklist_items_table.task_id=$tasks_table.id) AS total_checklist,
@@ -1325,21 +1325,84 @@ class Tasks_model extends Crud_model {
     }
 
     //get the recurring tasks which are ready to renew as on a given date
-    function get_renewable_tasks($date, $task_id = 0) {
+    function get_renewable_tasks($date, $task_id = 0, $mode = "") {
+        if (!$mode) {
+            $mode = function_exists("get_setting") ? (get_setting("create_recurring_tasks_mode") ?: "after_end") : "after_end";
+        }
+
         $tasks_table = $this->db->prefixTable('tasks');
-        $date = $this->db->escape($date);
         $task_id = (int) $task_id;
 
-        $sql = "SELECT * FROM $tasks_table
-                        WHERE $tasks_table.deleted=0 AND $tasks_table.recurring=1
-                        AND $tasks_table.next_recurring_date IS NOT NULL AND $tasks_table.next_recurring_date <= $date
-                        AND ($tasks_table.no_of_cycles < 1 OR ($tasks_table.no_of_cycles_completed < $tasks_table.no_of_cycles ))";
+        if ($mode === "before_days") {
+            $date = $this->db->escape($date);
+            $sql = "SELECT * FROM $tasks_table
+                            WHERE $tasks_table.deleted=0 AND $tasks_table.recurring=1
+                            AND $tasks_table.next_recurring_date IS NOT NULL AND $tasks_table.next_recurring_date <= $date
+                            AND ($tasks_table.no_of_cycles < 1 OR ($tasks_table.no_of_cycles_completed < $tasks_table.no_of_cycles ))";
+        } else {
+            // In after_end mode, query active recurring parent tasks; occurrence end moment is evaluated in PHP
+            $sql = "SELECT * FROM $tasks_table
+                            WHERE $tasks_table.deleted=0 AND $tasks_table.recurring=1
+                            AND ($tasks_table.no_of_cycles < 1 OR ($tasks_table.no_of_cycles_completed < $tasks_table.no_of_cycles ))";
+        }
 
         if ($task_id) {
             $sql .= " AND $tasks_table.id=$task_id";
         }
 
         return $this->db->query($sql);
+    }
+
+    //get the latest occurrence (latest non-deleted clone or the original parent task if no clones exist)
+    function get_latest_recurring_occurrence($parent_task_id) {
+        $tasks_table = $this->db->prefixTable('tasks');
+        $parent_task_id = (int) $parent_task_id;
+
+        $sql = "SELECT * FROM $tasks_table
+                WHERE $tasks_table.deleted=0
+                AND $tasks_table.recurring_task_id=$parent_task_id
+                ORDER BY $tasks_table.id DESC
+                LIMIT 1";
+        $clone = $this->db->query($sql)->getRow();
+        if ($clone && $clone->id) {
+            return $clone;
+        }
+
+        return $this->get_one($parent_task_id);
+    }
+
+    //calculate the end moment of an occurrence in CRM timezone (Y-m-d H:i:s)
+    function get_occurrence_end_moment($task, $tz_name = "") {
+        if (!$task) {
+            return "";
+        }
+        if (!$tz_name) {
+            $tz_name = function_exists("get_setting") ? (get_setting("timezone") ?: "Asia/Kolkata") : "Asia/Kolkata";
+        }
+
+        $deadline = !empty($task->deadline) && $this->is_valid_sql_date($task->deadline) ? substr(trim($task->deadline), 0, 10) : "";
+        if (!$deadline) {
+            $deadline = !empty($task->start_date) && $this->is_valid_sql_date($task->start_date) ? substr(trim($task->start_date), 0, 10) : "";
+        }
+        if (!$deadline) {
+            $deadline = !empty($task->created_date) ? substr(trim($task->created_date), 0, 10) : "";
+        }
+        if (!$deadline || !$this->is_valid_sql_date($deadline)) {
+            $deadline = function_exists("get_today_date") ? get_today_date() : date("Y-m-d");
+        }
+
+        $end_time = !empty($task->end_time) ? trim($task->end_time) : "";
+        // If end_time is provided and valid (not empty and not 00:00:00)
+        if ($end_time && $end_time !== "00:00:00" && $end_time !== "00:00") {
+            if (strlen($end_time) === 5) {
+                $end_time .= ":00";
+            }
+            return $deadline . " " . $end_time;
+        } else {
+            // "If there is no End time, treat the end as 07:00 IST on the day after its deadline."
+            $next_day = function_exists("add_period_to_date") ? add_period_to_date($deadline, 1, "days") : date("Y-m-d", strtotime($deadline . " +1 day"));
+            return $next_day . " 07:00:00";
+        }
     }
 
     function find_clone_for_occurrence($parent_task_id, $start_date, $date_field = "start_date") {

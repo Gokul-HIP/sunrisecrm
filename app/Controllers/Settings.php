@@ -801,7 +801,7 @@ class Settings extends Security_Controller {
     //save task settings
     function save_task_settings() {
 
-        $settings = array("project_task_reminder_on_the_day_of_deadline", "project_task_deadline_pre_reminder", "project_task_deadline_overdue_reminder", "enable_recurring_option_for_tasks", "task_point_range", "create_recurring_tasks_before", "show_in_kanban");
+        $settings = array("project_task_reminder_on_the_day_of_deadline", "project_task_deadline_pre_reminder", "project_task_deadline_overdue_reminder", "enable_recurring_option_for_tasks", "task_point_range", "create_recurring_tasks_before", "show_in_kanban", "create_recurring_tasks_mode");
 
         foreach ($settings as $setting) {
             $value = $this->request->getPost($setting);
