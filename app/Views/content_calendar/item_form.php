@@ -1,7 +1,6 @@
 <?php
-load_css(array(
-    "assets/css/content-calendar.css"
-));
+$cc_css_ver = get_setting("app_version") . "." . ((int) @filemtime(FCPATH . "assets/css/content-calendar.css"));
+echo "<link rel='stylesheet' type='text/css' href='" . base_url("assets/css/content-calendar.css") . "?v=" . esc($cc_css_ver, "attr") . "' />";
 
 $is_edit = ($item && $item->id) ? true : false;
 $heading = $is_edit ? cc_lang("cc_edit_content") : cc_lang("cc_add_content");
@@ -177,7 +176,6 @@ $preview_date = !empty($form_values["date"]) ? $form_values["date"] : "";
     window.CC_ITEM_FORM = <?php echo json_encode($cc_config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 </script>
 <?php
-load_js(array(
-    "assets/js/content-calendar.js"
-));
+$cc_js_ver = get_setting("app_version") . "." . ((int) @filemtime(FCPATH . "assets/js/content-calendar.js"));
+echo "<script type='text/javascript' src='" . base_url("assets/js/content-calendar.js") . "?v=" . esc($cc_js_ver, "attr") . "'></script>";
 ?>

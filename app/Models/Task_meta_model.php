@@ -39,9 +39,6 @@ class Task_meta_model extends Crud_model {
         }
 
         $sub_department = trim((string)get_array_value($data, 'sub_department'));
-        if ($department !== 'Digital Marketing') {
-            $sub_department = null;
-        }
 
         $rule_id = get_array_value($data, 'rule_id');
         $rule_id = $rule_id ? (int)$rule_id : null;

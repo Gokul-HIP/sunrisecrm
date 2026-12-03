@@ -18,17 +18,25 @@
             </div>
         </div>
 
-        <div class="form-group" id="modal_rule_sub_dept_wrap" style="<?php echo ($model_info->department === 'Digital Marketing') ? '' : 'display: none;'; ?>">
+        <div class="form-group" id="modal_rule_sub_dept_wrap">
             <div class="row">
-                <label for="sub_department" class="col-md-3"><?php echo app_lang('sub_department'); ?></label>
+                <label for="modal_rule_sub_department" class="col-md-3"><?php echo app_lang('sub_department'); ?></label>
                 <div class="col-md-9">
                     <?php
-                    $sub_dept_options = array("" => "-");
-                    foreach (task_rules_sub_departments() as $sd) {
-                        $sub_dept_options[$sd] = $sd;
-                    }
-                    echo form_dropdown("sub_department", $sub_dept_options, array($model_info->sub_department), "id='modal_rule_sub_department' class='form-control select2'");
+                    echo form_input(array(
+                        "id" => "modal_rule_sub_department",
+                        "name" => "sub_department",
+                        "value" => $model_info->sub_department,
+                        "class" => "form-control",
+                        "list" => "modal_rule_sub_departments_list",
+                        "placeholder" => app_lang('sub_department') . " (optional)"
+                    ));
                     ?>
+                    <datalist id="modal_rule_sub_departments_list">
+                        <?php foreach (task_rules_sub_departments() as $sd) { ?>
+                            <option value="<?php echo esc($sd, 'attr'); ?>"></option>
+                        <?php } ?>
+                    </datalist>
                 </div>
             </div>
         </div>
@@ -165,15 +173,6 @@
             }
         });
 
-        $("#modal_rule_department, #modal_rule_sub_department").select2();
-
-        $("#modal_rule_department").on("change", function() {
-            if ($(this).val() === "Digital Marketing") {
-                $("#modal_rule_sub_dept_wrap").slideDown(150);
-            } else {
-                $("#modal_rule_sub_dept_wrap").slideUp(150);
-                $("#modal_rule_sub_department").val("").trigger("change.select2");
-            }
-        });
+        $("#modal_rule_department").select2();
     });
 </script>

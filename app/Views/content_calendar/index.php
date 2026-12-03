@@ -1,7 +1,6 @@
 <?php
-load_css(array(
-    "assets/css/content-calendar.css"
-));
+$cc_css_ver = get_setting("app_version") . "." . ((int) @filemtime(FCPATH . "assets/css/content-calendar.css"));
+echo "<link rel='stylesheet' type='text/css' href='" . base_url("assets/css/content-calendar.css") . "?v=" . esc($cc_css_ver, "attr") . "' />";
 ?>
 <div id="page-content" class="page-wrapper clearfix cc-page">
     <div class="cc-wrap" id="cc-app">
@@ -124,7 +123,6 @@ load_css(array(
     window.CC_CONFIG = <?php echo json_encode($cc_config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 </script>
 <?php
-load_js(array(
-    "assets/js/content-calendar.js"
-));
+$cc_js_ver = get_setting("app_version") . "." . ((int) @filemtime(FCPATH . "assets/js/content-calendar.js"));
+echo "<script type='text/javascript' src='" . base_url("assets/js/content-calendar.js") . "?v=" . esc($cc_js_ver, "attr") . "'></script>";
 ?>

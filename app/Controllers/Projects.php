@@ -5120,6 +5120,17 @@ class Projects extends Security_Controller {
         $content_type = $this->request->getPost('content_type');
         $content_text = $this->request->getPost('content_text');
         $simulate_time = $this->request->getPost('simulate_time');
+        $mode = $this->request->getPost('mode');
+
+        if ($mode === 'search' && function_exists('task_rules_search_suggestions')) {
+            $result = task_rules_search_suggestions($department, $sub_department, $title, array(
+                'browse' => (bool) $this->request->getPost('browse'),
+                'selected_rule_id' => (int) $this->request->getPost('selected_rule_id'),
+                'base_time' => $simulate_time
+            ));
+            echo json_encode(array_merge(array("success" => true, "mode" => "search"), $result));
+            return;
+        }
 
         $result = task_rules_match($department, $sub_department, $title, $content_type, $content_text, $simulate_time);
 

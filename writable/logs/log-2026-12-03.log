@@ -1,0 +1,17 @@
+CRITICAL - 2026-12-03 00:11:08 --> anchor(): Argument #2 ($title) must be of type string, null given, called in \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Views\projects\project_progress_chart_info.php on line 20
+in SYSTEMPATH\Helpers\url_helper.php on line 251.
+ 1 APPPATH\Views\projects\project_progress_chart_info.php(20): anchor('http://127.0.0.1:8099/index.php/clients/view/0', null)
+ 2 SYSTEMPATH\View\View.php(213): include('APPPATH\\Views\\projects\\project_progress_chart_info.php')
+ 3 SYSTEMPATH\View\View.php(216): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+ 4 SYSTEMPATH\Common.php(1184): CodeIgniter\View\View->render('projects/project_progress_chart_info', [], true)
+ 5 APPPATH\Views\projects\overview.php(7): view('projects/project_progress_chart_info')
+ 6 SYSTEMPATH\View\View.php(213): include('APPPATH\\Views\\projects\\overview.php')
+ 7 SYSTEMPATH\View\View.php(216): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+ 8 SYSTEMPATH\Common.php(1184): CodeIgniter\View\View->render('projects/overview', [], true)
+ 9 APPPATH\Libraries\Template.php(38): view('projects/overview', [...])
+10 APPPATH\Controllers\Projects.php(1183): App\Libraries\Template->view('projects/overview', [...])
+11 SYSTEMPATH\CodeIgniter.php(934): App\Controllers\Projects->overview('679')
+12 SYSTEMPATH\CodeIgniter.php(499): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\Projects))
+13 SYSTEMPATH\CodeIgniter.php(368): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
+14 FCPATH\index.php(80): CodeIgniter\CodeIgniter->run()
+15 SYSTEMPATH\Commands\Server\rewrite.php(47): require_once('FCPATH\\index.php')

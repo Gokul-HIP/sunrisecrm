@@ -36,8 +36,44 @@ if (!function_exists('task_rules_departments')) {
 
 if (!function_exists('task_rules_sub_departments')) {
 
-    function task_rules_sub_departments() {
-        return array('Social Media', 'SEO', 'Performance Marketing', 'Lead Ad', 'Google Ads');
+    function task_rules_sub_departments($dept = '') {
+        $fallback = array(
+            'Weekly Social Media Checklist',
+            'Monthly Social Media Checklist',
+            'SEO',
+            'Weekly Task SEO Checklist',
+            'Monthly Task SEO Checklist',
+            'Performance Marketing',
+            'Lead Ad',
+            'Google Ads',
+            'Weekly Task (Performance Marketing)',
+            'Monthly Task (Performance Marketing)'
+        );
+        if (!task_rules_tables_exist()) {
+            return $fallback;
+        }
+        try {
+            $db = db_connect('default');
+            $tableName = $db->getPrefix() . 'task_rules';
+            $builder = $db->table($tableName)
+                ->select('sub_department')
+                ->where('deleted', 0)
+                ->where('sub_department IS NOT NULL', null, false)
+                ->where('sub_department !=', '');
+            if ($dept !== '') {
+                $builder->where('department', $dept);
+            }
+            $rows = $builder->groupBy('sub_department')->orderBy('MIN(id)', 'ASC')->get()->getResultArray();
+            $out = array();
+            foreach ($rows as $row) {
+                if (!empty($row['sub_department'])) {
+                    $out[] = $row['sub_department'];
+                }
+            }
+            return !empty($out) ? $out : $fallback;
+        } catch (\Throwable $e) {
+            return $fallback;
+        }
     }
 
 }
@@ -202,11 +238,6 @@ if (!function_exists('task_rules_match')) {
             $builder = $db->table($tableName)->where('department', $dept)->where('deleted', 0);
             if ($subDept !== '') {
                 $builder->where('sub_department', $subDept);
-            } else {
-                $builder->groupStart()
-                        ->where('sub_department', null)
-                        ->orWhere('sub_department', '')
-                        ->groupEnd();
             }
 
             $rules = $builder->get()->getResultArray();
@@ -373,6 +404,230 @@ if (!function_exists('task_rules_match')) {
             'decision' => $decision,
             'top_match' => $cleanMatches[0] ?? null,
             'matches' => $cleanMatches,
+            'default_timing' => $default_timing
+        );
+    }
+
+}
+
+if (!function_exists('task_rules_search_suggestions')) {
+
+    /**
+     * Search / browse task rules for the title autocomplete dropdown in Add/Edit task modal.
+     */
+    function task_rules_search_suggestions($dept = '', $subDept = '', $title = '', $options = array()) {
+        $baseTime = get_array_value($options, 'base_time');
+        $default_timing = task_rules_calculate_end_time(60, $baseTime);
+        if (!task_rules_tables_exist()) {
+            return array('matches' => array(), 'hint' => '', 'default_timing' => $default_timing);
+        }
+
+        $dept = trim((string) $dept);
+        $subDept = trim((string) $subDept);
+        $query = trim((string) $title);
+        $browse = !empty($options['browse']);
+        $selectedRuleId = (int) get_array_value($options, 'selected_rule_id');
+        $limit = (int) get_array_value($options, 'limit');
+        if ($limit <= 0) {
+            $limit = $browse ? 250 : 50;
+        }
+
+        try {
+            $db = db_connect('default');
+            $prefix = $db->getPrefix();
+            $tableName = $prefix . 'task_rules';
+
+            $selectedRule = null;
+            if ($selectedRuleId > 0) {
+                $selectedRule = $db->table($tableName)->where('id', $selectedRuleId)->where('deleted', 0)->get()->getRowArray();
+            }
+
+            // Determine whether the user clicked the dropdown button while title already equals the chosen rule (or empty)
+            $isExactSelected = ($selectedRule && $query !== '' && task_rules_normalize($selectedRule['task']) === task_rules_normalize($query));
+            $isBrowseMode = $browse && ($query === '' || $isExactSelected);
+
+            if (!$isBrowseMode && mb_strlen($query, 'UTF-8') < 2) {
+                if (!$browse) {
+                    return array('matches' => array(), 'hint' => '', 'default_timing' => $default_timing);
+                }
+            }
+
+            $builder = $db->table($tableName)->where('deleted', 0);
+            if ($isBrowseMode && $dept === '' && $selectedRule) {
+                $dept = (string) $selectedRule['department'];
+            }
+
+            if ($dept !== '') {
+                $builder->where('department', $dept);
+            }
+
+            if ($isBrowseMode && $dept === '' && $query === '') {
+                return array(
+                    'matches' => array(),
+                    'hint' => 'type_to_search',
+                    'default_timing' => $default_timing
+                );
+            }
+
+            $rules = $builder->orderBy('id', 'ASC')->get()->getResultArray();
+        } catch (\Throwable $e) {
+            log_message('error', 'task_rules_search_suggestions error: ' . $e->getMessage());
+            return array('matches' => array(), 'hint' => '', 'default_timing' => $default_timing);
+        }
+
+        // Preserve sheet order for departments and sub-departments
+        $deptOrder = array();
+        $subOrder = array();
+        foreach ($rules as $r) {
+            $dKey = (string) $r['department'];
+            if (!isset($deptOrder[$dKey])) {
+                $deptOrder[$dKey] = (int) $r['id'];
+            }
+            $sKey = trim((string) ($r['sub_department'] ?? ''));
+            $fullKey = $dKey . "\0" . $sKey;
+            if (!isset($subOrder[$fullKey])) {
+                $subOrder[$fullKey] = (int) $r['id'];
+            }
+        }
+
+        $groupComparator = function ($a, $b) use ($deptOrder, $subOrder) {
+            $ra = $a['rule'];
+            $rb = $b['rule'];
+            $da = $deptOrder[(string) $ra['department']] ?? 0;
+            $dbOrder = $deptOrder[(string) $rb['department']] ?? 0;
+            if ($da !== $dbOrder) {
+                return ($da < $dbOrder) ? -1 : 1;
+            }
+
+            $sa = trim((string) ($ra['sub_department'] ?? ''));
+            $sb = trim((string) ($rb['sub_department'] ?? ''));
+            $hasSubA = ($sa !== '') ? 1 : 0;
+            $hasSubB = ($sb !== '') ? 1 : 0;
+            if ($hasSubA !== $hasSubB) {
+                // Titles without sub-department always appear first
+                return ($hasSubA < $hasSubB) ? -1 : 1;
+            }
+
+            if ($sa !== $sb) {
+                $oa = $subOrder[(string) $ra['department'] . "\0" . $sa] ?? 0;
+                $ob = $subOrder[(string) $rb['department'] . "\0" . $sb] ?? 0;
+                if ($oa !== $ob) {
+                    return ($oa < $ob) ? -1 : 1;
+                }
+                return strcasecmp($sa, $sb);
+            }
+
+            if ($b['score'] != $a['score']) {
+                return ($b['score'] > $a['score']) ? 1 : -1;
+            }
+            return ((int) $ra['id'] < (int) $rb['id']) ? -1 : 1;
+        };
+
+        $scored = array();
+        if ($isBrowseMode) {
+            foreach ($rules as $r) {
+                $scored[] = array('rule' => $r, 'score' => 1.0);
+            }
+            usort($scored, $groupComparator);
+            $sliced = array_slice($scored, 0, $limit);
+        } else {
+            $qLower = mb_strtolower($query, 'UTF-8');
+            $qNorm = task_rules_normalize($query);
+            $qTokens = task_rules_tokenize($query);
+
+            foreach ($rules as $r) {
+                $taskStr = (string) $r['task'];
+                $taskLower = mb_strtolower($taskStr, 'UTF-8');
+                $taskNorm = task_rules_normalize($taskStr);
+                $kwLower = mb_strtolower((string) ($r['keywords'] ?? ''), 'UTF-8');
+                $subLower = mb_strtolower((string) ($r['sub_department'] ?? ''), 'UTF-8');
+                $groupLower = mb_strtolower((string) ($r['group_name'] ?? ''), 'UTF-8');
+
+                $score = 0.0;
+                if ($qNorm !== '' && $taskNorm === $qNorm) {
+                    $score += 2.0;
+                } else if ($qLower !== '' && mb_stripos($taskLower, $qLower, 0, 'UTF-8') === 0) {
+                    $score += 1.4;
+                } else if ($qLower !== '' && mb_stripos($taskLower, $qLower, 0, 'UTF-8') !== false) {
+                    $score += 1.0;
+                } else if ($qNorm !== '' && mb_strpos($taskNorm, $qNorm) !== false) {
+                    $score += 0.9;
+                }
+
+                if ($qLower !== '' && $kwLower !== '' && mb_stripos($kwLower, $qLower, 0, 'UTF-8') !== false) {
+                    $score += 0.6;
+                }
+                if ($qLower !== '' && $subLower !== '' && mb_stripos($subLower, $qLower, 0, 'UTF-8') !== false) {
+                    $score += 0.5;
+                }
+                if ($qLower !== '' && $groupLower !== '' && mb_stripos($groupLower, $qLower, 0, 'UTF-8') !== false) {
+                    $score += 0.45;
+                }
+
+                if (!empty($qTokens)) {
+                    $ruleTokens = task_rules_tokenize($taskStr . ' ' . ($r['keywords'] ?? '') . ' ' . ($r['sub_department'] ?? '') . ' ' . ($r['group_name'] ?? ''));
+                    if (!empty($ruleTokens)) {
+                        $matched = 0;
+                        foreach ($qTokens as $qt) {
+                            foreach ($ruleTokens as $rt) {
+                                if ($rt === $qt || (strlen($qt) >= 3 && strpos($rt, $qt) === 0)) {
+                                    $matched++;
+                                    break;
+                                }
+                            }
+                        }
+                        if ($matched > 0) {
+                            $score += ($matched / count($qTokens)) * 0.75;
+                        }
+                    }
+                }
+
+                if ($score > 0.0) {
+                    $scored[] = array('rule' => $r, 'score' => round($score, 3));
+                }
+            }
+
+            usort($scored, function ($a, $b) {
+                if ($b['score'] != $a['score']) {
+                    return ($b['score'] > $a['score']) ? 1 : -1;
+                }
+                return strcasecmp($a['rule']['task'], $b['rule']['task']);
+            });
+
+            $sliced = array_slice($scored, 0, $limit);
+            usort($sliced, $groupComparator);
+        }
+        $cleanMatches = array();
+        foreach ($sliced as $m) {
+            $r = $m['rule'];
+            $timeFmt = $r['minutes_max'] ? task_rules_format_time($r['minutes_max']) : '';
+            $ptsMin = $r['points_min'] !== null ? (int) $r['points_min'] : null;
+            $ptsMax = $r['points_max'] !== null ? (int) $r['points_max'] : null;
+            $minMin = $r['minutes_min'] !== null ? (int) $r['minutes_min'] : null;
+            $minMax = $r['minutes_max'] !== null ? (int) $r['minutes_max'] : null;
+
+            $timing = ($minMax !== null) ? task_rules_calculate_end_time($minMax, $baseTime) : null;
+
+            $cleanMatches[] = array(
+                'id' => (int) $r['id'],
+                'task' => $r['task'],
+                'department' => $r['department'],
+                'sub_department' => $r['sub_department'],
+                'group_name' => $r['group_name'],
+                'points_min' => $ptsMin,
+                'points_max' => $ptsMax,
+                'minutes_min' => $minMin,
+                'minutes_max' => $minMax,
+                'time_formatted' => $timeFmt,
+                'timing' => $timing,
+                'score' => $m['score']
+            );
+        }
+
+        return array(
+            'matches' => $cleanMatches,
+            'hint' => '',
+            'is_browse' => $isBrowseMode,
             'default_timing' => $default_timing
         );
     }
