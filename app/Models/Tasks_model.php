@@ -1358,6 +1358,11 @@ class Tasks_model extends Crud_model {
         $tasks_table = $this->db->prefixTable('tasks');
         $parent_task_id = (int) $parent_task_id;
 
+        $parent = $this->get_one($parent_task_id);
+        if (!$parent || empty($parent->id) || !empty($parent->deleted)) {
+            return null;
+        }
+
         $sql = "SELECT * FROM $tasks_table
                 WHERE $tasks_table.deleted=0
                 AND $tasks_table.recurring_task_id=$parent_task_id
@@ -1368,7 +1373,7 @@ class Tasks_model extends Crud_model {
             return $clone;
         }
 
-        return $this->get_one($parent_task_id);
+        return $parent;
     }
 
     //calculate the end moment of an occurrence in CRM timezone (Y-m-d H:i:s)
@@ -1695,9 +1700,12 @@ class Tasks_model extends Crud_model {
     }
 
     function delete_task_and_sub_items($task_id) {
+        $task_id = (int) $task_id;
         $tasks_table = $this->db->prefixTable('tasks');
         $project_comments_table = $this->db->prefixTable("project_comments");
         $checklist_items_table = $this->db->prefixTable("checklist_items");
+
+        $task_row = $this->db->query("SELECT id, recurring, recurring_task_id FROM $tasks_table WHERE id=$task_id LIMIT 1")->getRow();
 
         //get task comment files info to delete the files from directory 
         $task_comment_files_sql = "SELECT * FROM $project_comments_table WHERE $project_comments_table.deleted=0 AND $project_comments_table.task_id=$task_id; ";
@@ -1707,9 +1715,17 @@ class Tasks_model extends Crud_model {
         $delete_comments_sql = "UPDATE $project_comments_table SET $project_comments_table.deleted=1 WHERE $project_comments_table.task_id=$task_id; ";
         $this->db->query($delete_comments_sql);
 
-        //delete task
-        $delete_task_sql = "UPDATE $tasks_table SET $tasks_table.deleted=1 WHERE $tasks_table.id=$task_id; ";
+        //delete task and stop recurring so deleted/restored tasks never restart the series
+        $delete_task_sql = "UPDATE $tasks_table SET $tasks_table.deleted=1, $tasks_table.recurring=0, $tasks_table.next_recurring_date=NULL WHERE $tasks_table.id=$task_id; ";
         $this->db->query($delete_task_sql);
+
+        // If this task is a clone of a recurring source, stop recurring on the source too
+        if ($task_row && !empty($task_row->recurring_task_id)) {
+            $source_id = (int) $task_row->recurring_task_id;
+            if ($source_id > 0 && $source_id !== $task_id) {
+                $this->db->query("UPDATE $tasks_table SET $tasks_table.recurring=0, $tasks_table.next_recurring_date=NULL WHERE $tasks_table.id=$source_id; ");
+            }
+        }
 
         if (function_exists("sync_task_point_award")) {
             try {

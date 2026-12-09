@@ -90,6 +90,7 @@ class Roles extends Security_Controller {
 
             $view_data['can_create_tasks'] = get_array_value($permissions, "can_create_tasks");
             $view_data['can_edit_tasks'] = get_array_value($permissions, "can_edit_tasks");
+            $view_data['can_mark_task_done'] = get_array_value($permissions, "can_mark_task_done");
             $view_data['can_update_task_status'] = get_array_value($permissions, "can_update_task_status");
             $view_data['can_delete_tasks'] = get_array_value($permissions, "can_delete_tasks");
             $view_data['can_comment_on_tasks'] = get_array_value($permissions, "can_comment_on_tasks");
@@ -218,6 +219,10 @@ class Roles extends Security_Controller {
 
         $can_create_tasks = $this->request->getPost('can_create_tasks');
         $can_edit_tasks = $this->request->getPost('can_edit_tasks');
+        $can_mark_task_done = $this->request->getPost('can_mark_task_done');
+        if (!in_array($can_mark_task_done, array("created_only", "all"), true)) {
+            $can_mark_task_done = "";
+        }
         $can_update_task_status = $this->request->getPost('can_update_task_status');
         if (!in_array($can_update_task_status, array("assigned_or_collaborator", "all"), true)) {
             $can_update_task_status = "";
@@ -323,6 +328,7 @@ class Roles extends Security_Controller {
             "can_add_remove_project_members" => $can_add_remove_project_members,
             "can_create_tasks" => $can_create_tasks,
             "can_edit_tasks" => $can_edit_tasks,
+            "can_mark_task_done" => $can_mark_task_done,
             "can_update_task_status" => $can_update_task_status,
             "can_delete_tasks" => $can_delete_tasks,
             "can_comment_on_tasks" => $can_comment_on_tasks,

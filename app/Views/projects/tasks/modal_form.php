@@ -153,6 +153,9 @@
                         <?php
                         $changes_status_id = function_exists('get_changes_task_status_id') ? (int) get_changes_task_status_id() : 0;
 
+                        $done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
+                        $allow_done_option = !isset($can_mark_task_done) || !empty($can_mark_task_done);
+
                         $task_status = array();
                         // Preserve current Changes label (never offered as a new selectable choice).
                         if ($model_info->status_id && $changes_status_id && (int) $model_info->status_id === $changes_status_id) {
@@ -162,6 +165,9 @@
                         foreach ($statuses as $status) {
                             if ((int) $status->id === $changes_status_id || $status->key_name === "changes") {
                                 continue; // Never offer Changes to select
+                            }
+                            if (!$allow_done_option && (($done_status_id && (int) $status->id === $done_status_id) || $status->key_name === "done") && (int) $model_info->status_id !== (int) $status->id) {
+                                continue;
                             }
                             $task_status[$status->id] = $status->key_name ? app_lang($status->key_name) : $status->title;
                         }
@@ -267,6 +273,23 @@
             </div>
 
             <?php if (get_setting("enable_recurring_option_for_tasks")) { ?>
+                <?php if (!$is_clone && $add_type !== "multiple" && !empty($model_info->recurring_task_id)) { ?>
+                    <div class="form-group">
+                        <div class="row">
+                            <label class="col-md-3"><?php echo app_lang('recurring'); ?></label>
+                            <div class="col-md-9">
+                                <div class="form-control-plaintext text-off small" style="font-size: 13px;">
+                                    <i data-feather="repeat" class="icon-14 me-1"></i>
+                                    <?php
+                                    $src_id = (int) $model_info->recurring_task_id;
+                                    $src_link = modal_anchor(get_uri("projects/task_view"), "#" . $src_id, array("title" => app_lang('task_info') . " #" . $src_id, "data-post-id" => $src_id, "data-modal-lg" => "1", "class" => "text-primary text-decoration-underline"));
+                                    echo sprintf(app_lang('created_by_recurring_task'), $src_link);
+                                    ?>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                <?php } else { ?>
 
                 <div class="form-group">
                     <div class="row">
@@ -374,6 +397,7 @@
                     </div>
                 </div>  
 
+                <?php } ?>
             <?php } ?>
 
             <?php echo view("custom_fields/form/prepare_context_fields", array("custom_fields" => $custom_fields, "label_column" => "col-md-3", "field_column" => " col-md-9")); ?> 
@@ -473,6 +497,9 @@
                 }
             },
             onSuccess: function (result) {
+                if (result.timer_stopped_for_review && result.timer_stopped_message) {
+                    appAlert.info(result.timer_stopped_message, {duration: 6000});
+                }
                 $("#task-table").appTable({newData: result.data, dataId: result.id});
                 $("#reload-kanban-button:visible").trigger("click");
 

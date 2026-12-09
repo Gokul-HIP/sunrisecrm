@@ -601,6 +601,12 @@ class Cron_job {
                 $this->cron_debug($result["reason"], "recurring_tasks", "error", array("task_id" => $task_id));
                 return $result;
             }
+            if (!empty($task->deleted) || empty($task->recurring)) {
+                $result["reason"] = !empty($task->deleted) ? "Task #{$task_id} is deleted." : "Task #{$task_id} is not recurring.";
+                $result["skipped"] = 1;
+                $this->cron_debug($result["reason"], "recurring_tasks", "warning", array("task_id" => $task_id));
+                return $result;
+            }
             $tasks[] = $task;
         } else {
             $query = $this->ci->Tasks_model->get_renewable_tasks($query_date, 0, "before_days");
@@ -684,6 +690,21 @@ class Cron_job {
                     "clone_ids" => array(),
                     "items" => array(),
                     "reason" => "Task #{$task_id} was not found."
+                );
+            }
+            if (!empty($task->deleted) || empty($task->recurring)) {
+                return array(
+                    "enabled" => true,
+                    "mode" => "after_end",
+                    "today" => $today,
+                    "crm_now" => $crm_now,
+                    "found" => 0,
+                    "created" => 0,
+                    "failed" => 0,
+                    "skipped" => 1,
+                    "clone_ids" => array(),
+                    "items" => array(),
+                    "reason" => !empty($task->deleted) ? "Task #{$task_id} is deleted." : "Task #{$task_id} is not recurring."
                 );
             }
             $tasks[] = $task;
@@ -1077,18 +1098,22 @@ class Cron_job {
 
         $end_time = isset($calc["clone_end_time"]) ? $calc["clone_end_time"] : (isset($task->end_time) ? $task->end_time : null);
 
+        // Carry forward the CURRENT assignee and collaborators of the latest task in the series
+        $latest_in_series = $this->ci->Tasks_model->get_latest_recurring_occurrence($task->id);
+        $copy_members_from = ($latest_in_series && !empty($latest_in_series->id) && empty($latest_in_series->deleted)) ? $latest_in_series : $task;
+
         $new_task_data = array(
             "title" => $task->title,
             "description" => $task->description,
             "project_id" => $task->project_id,
             "milestone_id" => $task->milestone_id,
-            "assigned_to" => $task->assigned_to,
+            "assigned_to" => $copy_members_from->assigned_to,
             "points" => $task->points,
             "status_id" => 1,
             "status_changed_at" => get_current_utc_time(),
             "priority_id" => isset($task->priority_id) ? $task->priority_id : 0,
             "labels" => $task->labels,
-            "collaborators" => $task->collaborators,
+            "collaborators" => $copy_members_from->collaborators,
             "start_date" => $calc["clone_start_date"],
             "deadline" => $calc["clone_deadline"],
             "end_time" => $end_time,

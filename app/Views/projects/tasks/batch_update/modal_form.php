@@ -79,11 +79,16 @@
                 <div class="col-md-9">
                     <?php
                     $changes_status_id = function_exists('get_changes_task_status_id') ? (int) get_changes_task_status_id() : 0;
+                    $done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
+                    $allow_done_batch = !function_exists('can_user_mark_task_done') || can_user_mark_task_done(null, isset($login_user) ? $login_user : null);
 
                     $task_status = array();
                     foreach ($statuses as $status) {
                         if ((int) $status->id === $changes_status_id || $status->key_name === "changes") {
                             continue; // Never offer Changes in batch update
+                        }
+                        if (!$allow_done_batch && (($done_status_id && (int) $status->id === $done_status_id) || $status->key_name === "done")) {
+                            continue;
                         }
                         $task_status[$status->id] = $status->key_name ? app_lang($status->key_name) : $status->title;
                     }
@@ -202,6 +207,9 @@
                     }
 
                     appAlert.success(result.message, {duration: 10000});
+                    if (result.timer_stopped_for_review && result.timer_stopped_message) {
+                        appAlert.info(result.timer_stopped_message, {duration: 6000});
+                    }
                 }
             }
         });

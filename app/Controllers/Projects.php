@@ -1541,6 +1541,16 @@ class Projects extends Security_Controller {
             $user_has_any_open_timer_on_this_task = $this->Timesheets_model->user_has_any_open_timer_on_this_task($task_id, $this->login_user->id);
         }
 
+        if ($timer_status == "start" && $task_id && get_setting("task_review_workflow_enabled")) {
+            $timer_task_info = $this->Tasks_model->get_one($task_id);
+            $in_review_id = function_exists('get_in_review_task_status_id') ? (int) get_in_review_task_status_id() : 0;
+            if ($timer_task_info && $in_review_id && (int) $timer_task_info->status_id === $in_review_id) {
+                $this->response->setStatusCode(403);
+                echo json_encode(array("success" => false, "message" => app_lang("cannot_start_timer_in_review")));
+                return false;
+            }
+        }
+
         if ($timer_status == "start" && $user_has_any_timer_except_this_project && !get_setting("users_can_start_multiple_timers_at_a_time")) {
             app_redirect("forbidden");
         } else if ($timer_status == "start" && $user_has_any_open_timer_on_this_task) {
@@ -4382,6 +4392,8 @@ class Projects extends Security_Controller {
 
         $view_data['can_edit_tasks'] = $this->can_edit_tasks();
         $view_data['can_edit_task_status'] = $this->can_edit_task_status($model_info);
+        $view_data['can_mark_task_done'] = function_exists('can_user_mark_task_done') ? can_user_mark_task_done($model_info, $this->login_user) : true;
+        $view_data['can_reopen_done_task'] = function_exists('can_user_reopen_done_task') ? can_user_reopen_done_task($model_info, $this->login_user) : true;
         $view_data['can_comment_on_tasks'] = $this->can_comment_on_tasks();
 
         $view_data['model_info'] = $model_info;
@@ -4571,6 +4583,10 @@ class Projects extends Security_Controller {
         $view_data['model_info'] = $model_info;
         $view_data["projects_dropdown"] = $this->_get_projects_dropdown(); //projects dropdown is necessary on add multiple tasks
         $view_data["add_type"] = $add_type;
+        $done_check_task = ($id && !$this->request->getPost('is_clone'))
+            ? $model_info
+            : (object) array("project_id" => $project_id, "created_by" => $this->login_user->id);
+        $view_data['can_mark_task_done'] = function_exists('can_user_mark_task_done') ? can_user_mark_task_done($done_check_task, $this->login_user) : true;
         $view_data['project_id'] = $project_id;
         $view_data['ticket_id'] = $ticket_id;
 
@@ -4670,6 +4686,40 @@ class Projects extends Security_Controller {
         }
     }
 
+    private function _validate_task_status_transition($task_info, $new_status_id) {
+        $done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
+        $changes_status_id = function_exists('get_changes_task_status_id') ? (int) get_changes_task_status_id() : 0;
+        $old_status_id = is_object($task_info) ? (int) ($task_info->status_id ?? 0) : 0;
+        $new_status_id = (int) $new_status_id;
+
+        if ($changes_status_id && $new_status_id === $changes_status_id && get_setting("task_review_workflow_enabled")) {
+            return app_lang("changes_status_can_only_be_set_via_review_queue");
+        }
+        if ($done_status_id && $new_status_id === $done_status_id && $old_status_id !== $done_status_id && function_exists('can_user_mark_task_done') && !can_user_mark_task_done($task_info, $this->login_user)) {
+            return app_lang("only_creator_or_admin_can_mark_task_done");
+        }
+        if ($done_status_id && $old_status_id === $done_status_id && $new_status_id !== $done_status_id && function_exists('can_user_reopen_done_task') && !can_user_reopen_done_task($task_info, $this->login_user)) {
+            return app_lang("only_creator_or_admin_can_mark_task_done");
+        }
+        return "";
+    }
+
+    private function _stop_user_timers_if_moved_to_review($task_id, $old_status_id, $new_status_id, $now = "") {
+        $in_review_status_id = function_exists('get_in_review_task_status_id') ? (int) get_in_review_task_status_id() : 0;
+        if (!$in_review_status_id || (int) $new_status_id !== $in_review_status_id || (int) $old_status_id === $in_review_status_id) {
+            return 0;
+        }
+        if (!$now) {
+            $now = get_current_utc_time();
+        }
+        return $this->Timesheets_model->stop_open_timers_for_task_user(
+            $task_id,
+            $this->login_user->id,
+            $now,
+            app_lang("timer_stopped_because_sent_for_review")
+        );
+    }
+
     /* insert/upadate/clone a task */
 
     function save_task() {
@@ -4699,6 +4749,9 @@ class Projects extends Security_Controller {
             }
         }
 
+        $existing_edit_task = $id ? $this->Tasks_model->get_one($id) : null;
+        $preserve_existing_recurring = ($id && $existing_edit_task && (!get_setting("enable_recurring_option_for_tasks") || !empty($existing_edit_task->recurring_task_id)));
+
         $start_date = $this->request->getPost('start_date');
         $assigned_to = $this->request->getPost('assigned_to');
         $collaborators = $this->request->getPost('collaborators');
@@ -4721,11 +4774,14 @@ class Projects extends Security_Controller {
             "start_date" => $start_date,
             "deadline" => $this->request->getPost('deadline'),
             "end_time" => $this->request->getPost('end_time'),
-            "recurring" => $recurring,
-            "repeat_every" => $repeat_every ? $repeat_every : 0,
-            "repeat_type" => $repeat_type ? $repeat_type : NULL,
-            "no_of_cycles" => $no_of_cycles ? $no_of_cycles : 0,
         );
+
+        if (!$preserve_existing_recurring) {
+            $data["recurring"] = $recurring;
+            $data["repeat_every"] = $repeat_every ? $repeat_every : 0;
+            $data["repeat_type"] = $repeat_type ? $repeat_type : NULL;
+            $data["no_of_cycles"] = $no_of_cycles ? $no_of_cycles : 0;
+        }
 
         if (!$id) {
             $data["created_date"] = $now;
@@ -4885,15 +4941,19 @@ class Projects extends Security_Controller {
             }
         }
 
+        $old_status_id_for_timer = 0;
+
         //save status changing time for edit mode
         if ($id) {
             $task_info = $this->Tasks_model->get_one($id);
+            $old_status_id_for_timer = (int) $task_info->status_id;
             $done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
             $in_review_status_id = function_exists('get_in_review_task_status_id') ? (int) get_in_review_task_status_id() : 0;
             $changes_status_id = function_exists('get_changes_task_status_id') ? (int) get_changes_task_status_id() : 0;
 
-            if ($changes_status_id && (int) $status_id === $changes_status_id && get_setting("task_review_workflow_enabled")) {
-                echo json_encode(array("success" => false, 'message' => app_lang("changes_status_can_only_be_set_via_review_queue")));
+            $status_err = $this->_validate_task_status_transition($task_info, $status_id);
+            if ($status_err !== "") {
+                echo json_encode(array("success" => false, 'message' => $status_err));
                 return false;
             }
 
@@ -4909,6 +4969,11 @@ class Projects extends Security_Controller {
 
             $this->check_sub_tasks_statuses($status_id, $id);
         } else {
+            $create_status_err = $this->_validate_task_status_transition((object) array("project_id" => $project_id, "created_by" => $this->login_user->id, "status_id" => 0), $status_id);
+            if ($create_status_err !== "") {
+                echo json_encode(array("success" => false, 'message' => $create_status_err));
+                return false;
+            }
             $in_review_status_id = function_exists('get_in_review_task_status_id') ? (int) get_in_review_task_status_id() : 0;
             if ($in_review_status_id && (int) $status_id === $in_review_status_id && get_setting("task_review_workflow_enabled")) {
                 $data["submitted_for_review_at"] = $now;
@@ -4987,16 +5052,18 @@ class Projects extends Security_Controller {
             }
 
             //save next recurring date 
-            if ($next_recurring_date) {
-                $recurring_task_data = array(
-                    "next_recurring_date" => $next_recurring_date
-                );
-                $this->Tasks_model->save_reminder_date($recurring_task_data, $save_id);
-            } else if (!$recurring && $id) {
-                $recurring_task_data = array(
-                    "next_recurring_date" => null
-                );
-                $this->Tasks_model->save_reminder_date($recurring_task_data, $save_id);
+            if (!$preserve_existing_recurring) {
+                if ($next_recurring_date) {
+                    $recurring_task_data = array(
+                        "next_recurring_date" => $next_recurring_date
+                    );
+                    $this->Tasks_model->save_reminder_date($recurring_task_data, $save_id);
+                } else if (!$recurring && $id) {
+                    $recurring_task_data = array(
+                        "next_recurring_date" => null
+                    );
+                    $this->Tasks_model->save_reminder_date($recurring_task_data, $save_id);
+                }
             }
 
             // if created from ticket then save the task id
@@ -5100,8 +5167,17 @@ class Projects extends Security_Controller {
                 log_message('error', 'Task rules meta hook error: ' . $e->getMessage());
             }
 
+            $stopped_timers_count = ($id && $old_status_id_for_timer !== (int) $status_id)
+                ? $this->_stop_user_timers_if_moved_to_review($save_id, $old_status_id_for_timer, $status_id, $now)
+                : 0;
+
             $success_message = $link_warning ? $link_warning : app_lang('record_saved');
-            echo json_encode(array("success" => true, "data" => $this->_task_row_data($save_id), 'id' => $save_id, 'message' => $success_message, "add_type" => $add_type));
+            $response = array("success" => true, "data" => $this->_task_row_data($save_id), 'id' => $save_id, 'message' => $success_message, "add_type" => $add_type);
+            if ($stopped_timers_count > 0) {
+                $response["timer_stopped_for_review"] = true;
+                $response["timer_stopped_message"] = app_lang("timer_stopped_because_sent_for_review");
+            }
+            echo json_encode($response);
         } else {
             echo json_encode(array("success" => false, 'message' => app_lang('error_occurred')));
         }
@@ -5246,8 +5322,14 @@ class Projects extends Security_Controller {
         }
 
         $status = "";
-        if ($this->can_edit_task_status($data)) {
+        $done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
+        $is_already_done = ($done_status_id && (int) ($data->status_id ?? 0) === $done_status_id) || (($data->status_key_name ?? "") === "done");
+        $can_mark_done = !function_exists('can_user_mark_task_done') || can_user_mark_task_done($data, $this->login_user);
+        $can_reopen_done = !$is_already_done || !function_exists('can_user_reopen_done_task') || can_user_reopen_done_task($data, $this->login_user);
+        if ($this->can_edit_task_status($data) && $can_mark_done && $can_reopen_done) {
             $status = js_anchor("<span class='$checkbox_class mr15 float-start'></span>", array('title' => "", "data-id" => $data->id, "data-value" => $data->status_key_name === "done" ? "1" : "3", "data-act" => "update-sub-task-status-checkbox"));
+        } else {
+            $status = "<span class='$checkbox_class mr15 float-start'></span>";
         }
 
         $title = anchor(get_uri("projects/task_view/$data->id"), $data->title, array("class" => "font-13", "target" => "_blank"));
@@ -5291,32 +5373,44 @@ class Projects extends Security_Controller {
             "status_id" => $status_id
         );
 
-        $this->check_sub_tasks_statuses($status_id, $id);
-
         $done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
         $in_review_status_id = function_exists('get_in_review_task_status_id') ? (int) get_in_review_task_status_id() : 0;
         $changes_status_id = function_exists('get_changes_task_status_id') ? (int) get_changes_task_status_id() : 0;
 
-        if ($changes_status_id && $status_id === $changes_status_id && get_setting("task_review_workflow_enabled")) {
-            echo json_encode(array("success" => false, 'message' => app_lang("changes_status_can_only_be_set_via_review_queue")));
+        $status_err = $this->_validate_task_status_transition($task_info, $status_id);
+        if ($status_err !== "") {
+            echo json_encode(array("success" => false, 'message' => $status_err));
             return false;
         }
 
-        if ((int) $task_info->status_id !== $status_id) {
-            $data["status_changed_at"] = get_current_utc_time();
+        $this->check_sub_tasks_statuses($status_id, $id);
+
+        $old_status_id = (int) $task_info->status_id;
+        $now = get_current_utc_time();
+
+        if ($old_status_id !== $status_id) {
+            $data["status_changed_at"] = $now;
             if (function_exists('apply_review_stamp_on_status_change')) {
-                apply_review_stamp_on_status_change($task_info, $status_id, $data, $data["status_changed_at"]);
+                apply_review_stamp_on_status_change($task_info, $status_id, $data, $now);
             }
             if (function_exists('apply_task_points_review_rules_on_status_change')) {
-                apply_task_points_review_rules_on_status_change($task_info, $status_id, $data, $data["status_changed_at"]);
+                apply_task_points_review_rules_on_status_change($task_info, $status_id, $data, $now);
             }
         }
 
         $save_id = $this->Tasks_model->ci_save($data, $id);
 
         if ($save_id) {
+            $stopped_timers_count = ($old_status_id !== $status_id)
+                ? $this->_stop_user_timers_if_moved_to_review($save_id, $old_status_id, $status_id, $now)
+                : 0;
             $task_info = $this->Tasks_model->get_details(array("id" => $id))->getRow();
-            echo json_encode(array("success" => true, "data" => (($this->request->getPost("type") == "sub_task") ? $this->_make_sub_task_row($task_info, "data") : $this->_task_row_data($save_id)), 'id' => $save_id, "message" => app_lang('record_saved'), "status_color" => $task_info->status_color));
+            $response = array("success" => true, "data" => (($this->request->getPost("type") == "sub_task") ? $this->_make_sub_task_row($task_info, "data") : $this->_task_row_data($save_id)), 'id' => $save_id, "message" => app_lang('record_saved'), "status_color" => $task_info->status_color);
+            if ($stopped_timers_count > 0) {
+                $response["timer_stopped_for_review"] = true;
+                $response["timer_stopped_message"] = app_lang("timer_stopped_because_sent_for_review");
+            }
+            echo json_encode($response);
 
             if (get_setting("task_review_workflow_enabled")) {
                 if ((int) $status_id === $in_review_status_id) {
@@ -5369,23 +5463,27 @@ class Projects extends Security_Controller {
             $data["points_edited"] = 1;
         }
 
+        $old_status_id = (int) $task_info->status_id;
+        $now = get_current_utc_time();
+
         if ($data_field === "status_id") {
             $done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
             $in_review_status_id = function_exists('get_in_review_task_status_id') ? (int) get_in_review_task_status_id() : 0;
             $changes_status_id = function_exists('get_changes_task_status_id') ? (int) get_changes_task_status_id() : 0;
 
-            if ($changes_status_id && (int) $value === $changes_status_id && get_setting("task_review_workflow_enabled")) {
-                echo json_encode(array("success" => false, 'message' => app_lang("changes_status_can_only_be_set_via_review_queue")));
+            $status_err = $this->_validate_task_status_transition($task_info, $value);
+            if ($status_err !== "") {
+                echo json_encode(array("success" => false, 'message' => $status_err));
                 return false;
             }
 
-            if ($task_info->status_id !== $value) {
-                $data["status_changed_at"] = get_current_utc_time();
+            if ($old_status_id !== (int) $value) {
+                $data["status_changed_at"] = $now;
                 if (function_exists('apply_review_stamp_on_status_change')) {
-                    apply_review_stamp_on_status_change($task_info, $value, $data, $data["status_changed_at"]);
+                    apply_review_stamp_on_status_change($task_info, $value, $data, $now);
                 }
                 if (function_exists('apply_task_points_review_rules_on_status_change')) {
-                    apply_task_points_review_rules_on_status_change($task_info, $value, $data, $data["status_changed_at"]);
+                    apply_task_points_review_rules_on_status_change($task_info, $value, $data, $now);
                 }
             }
 
@@ -5398,17 +5496,27 @@ class Projects extends Security_Controller {
             return false;
         }
 
-        if ($data_field === "status_id" && get_setting("task_review_workflow_enabled")) {
-            if ((int) $value === $in_review_status_id) {
-                log_notification("project_task_sent_for_review", array("project_id" => $task_info->project_id, "task_id" => $save_id), $this->login_user->id);
-            } else if ((int) $value === $changes_status_id) {
-                log_notification("project_task_changes_requested", array("project_id" => $task_info->project_id, "task_id" => $save_id), $this->login_user->id);
+        $stopped_timers_count = 0;
+        if ($data_field === "status_id") {
+            if ($old_status_id !== (int) $value) {
+                $stopped_timers_count = $this->_stop_user_timers_if_moved_to_review($save_id, $old_status_id, $value, $now);
+            }
+            if (get_setting("task_review_workflow_enabled")) {
+                if ((int) $value === $in_review_status_id) {
+                    log_notification("project_task_sent_for_review", array("project_id" => $task_info->project_id, "task_id" => $save_id), $this->login_user->id);
+                } else if ((int) $value === $changes_status_id) {
+                    log_notification("project_task_changes_requested", array("project_id" => $task_info->project_id, "task_id" => $save_id), $this->login_user->id);
+                }
             }
         }
 
         $task_info = $this->Tasks_model->get_details(array("id" => $save_id))->getRow(); //get data after save
 
         $success_array = array("success" => true, "data" => $this->_task_row_data($save_id), 'id' => $save_id, "message" => app_lang('record_saved'));
+        if ($stopped_timers_count > 0) {
+            $success_array["timer_stopped_for_review"] = true;
+            $success_array["timer_stopped_message"] = app_lang("timer_stopped_because_sent_for_review");
+        }
 
         if ($data_field == "assigned_to") {
             $success_array["assigned_to_avatar"] = get_avatar($task_info->assigned_to_avatar);
@@ -5487,8 +5595,9 @@ class Projects extends Security_Controller {
                 return false;
             }
 
-            if ($changes_status_id && $status_id === $changes_status_id && get_setting("task_review_workflow_enabled")) {
-                echo json_encode(array("success" => false, 'message' => app_lang("changes_status_can_only_be_set_via_review_queue")));
+            $status_err = $this->_validate_task_status_transition($task_info, $status_id);
+            if ($status_err !== "") {
+                echo json_encode(array("success" => false, 'message' => $status_err));
                 return false;
             }
 
@@ -5500,16 +5609,19 @@ class Projects extends Security_Controller {
             "sort" => is_numeric($sort) ? (int) $sort : (int) $task_info->sort
         );
 
+        $old_status_id = (int) $task_info->status_id;
+        $now = get_current_utc_time();
+
         if ($status_id) {
             $data["status_id"] = $status_id;
 
-            if ((int) $task_info->status_id !== $status_id) {
-                $data["status_changed_at"] = get_current_utc_time();
+            if ($old_status_id !== $status_id) {
+                $data["status_changed_at"] = $now;
                 if (function_exists('apply_review_stamp_on_status_change')) {
-                    apply_review_stamp_on_status_change($task_info, $status_id, $data, $data["status_changed_at"]);
+                    apply_review_stamp_on_status_change($task_info, $status_id, $data, $now);
                 }
                 if (function_exists('apply_task_points_review_rules_on_status_change')) {
-                    apply_task_points_review_rules_on_status_change($task_info, $status_id, $data, $data["status_changed_at"]);
+                    apply_task_points_review_rules_on_status_change($task_info, $status_id, $data, $now);
                 }
             }
         }
@@ -5517,7 +5629,11 @@ class Projects extends Security_Controller {
         $save_id = $this->Tasks_model->ci_save($data, $id);
 
         if ($save_id) {
+            $stopped_timers_count = 0;
             if ($status_id) {
+                if ($old_status_id !== (int) $status_id) {
+                    $stopped_timers_count = $this->_stop_user_timers_if_moved_to_review($save_id, $old_status_id, $status_id, $now);
+                }
                 if (get_setting("task_review_workflow_enabled")) {
                     if ((int) $status_id === $in_review_status_id) {
                         log_notification("project_task_sent_for_review", array("project_id" => $task_info->project_id, "task_id" => $save_id), $this->login_user->id);
@@ -5527,7 +5643,12 @@ class Projects extends Security_Controller {
                 }
                 log_notification("project_task_updated", array("project_id" => $task_info->project_id, "task_id" => $save_id, "activity_log_id" => get_array_value($data, "activity_log_id")));
             }
-            echo json_encode(array("success" => true, "id" => $save_id));
+            $response = array("success" => true, "id" => $save_id);
+            if ($stopped_timers_count > 0) {
+                $response["timer_stopped_for_review"] = true;
+                $response["timer_stopped_message"] = app_lang("timer_stopped_because_sent_for_review");
+            }
+            echo json_encode($response);
         } else {
             echo json_encode(array("success" => false, app_lang('error_occurred')));
         }
@@ -6077,10 +6198,20 @@ class Projects extends Security_Controller {
             ? task_status_changed_at_html(isset($data->status_changed_at) ? $data->status_changed_at : null)
             : "";
 
-        if ($this->can_edit_task_status($data)) {
+        $done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
+        $is_already_done = ($done_status_id && (int) ($data->status_id ?? 0) === $done_status_id) || (($data->status_key_name ?? "") === "done");
+        $can_mark_done = !function_exists('can_user_mark_task_done') || can_user_mark_task_done($data, $this->login_user);
+        $can_reopen_done = !$is_already_done || !function_exists('can_user_reopen_done_task') || can_user_reopen_done_task($data, $this->login_user);
+
+        if ($this->can_edit_task_status($data) && $can_reopen_done) {
             //show changeable status checkbox and link to team members
-            $check_status = js_anchor("<span class='$checkbox_class mr15 float-start'></span>", array('title' => "", "class" => "js-task", "data-id" => $data->id, "data-value" => $data->status_key_name === "done" ? "1" : "3", "data-act" => "update-task-status-checkbox")) . $data->id;
-            $status_label = js_anchor($data->status_key_name ? app_lang($data->status_key_name) : $data->status_title, array('title' => "", "class" => "", "data-id" => $data->id, "data-value" => $data->status_id, "data-act" => "update-task-status"));
+            if ($can_mark_done) {
+                $check_status = js_anchor("<span class='$checkbox_class mr15 float-start'></span>", array('title' => "", "class" => "js-task", "data-id" => $data->id, "data-value" => $data->status_key_name === "done" ? "1" : "3", "data-act" => "update-task-status-checkbox")) . $data->id;
+            } else {
+                $non_clickable_checkbox = ($checkbox_class == "checkbox-blank") ? "checkbox-un-checked" : $checkbox_class;
+                $check_status = "<span class='$non_clickable_checkbox mr15 float-start'></span> " . $data->id;
+            }
+            $status_label = js_anchor($data->status_key_name ? app_lang($data->status_key_name) : $data->status_title, array('title' => "", "class" => "", "data-id" => $data->id, "data-value" => $data->status_id, "data-can-mark-done" => ($can_mark_done ? "1" : "0"), "data-act" => "update-task-status"));
             $status = "<div class='task-status-cell'>" . $status_label . $status_changed_html . "</div>";
         } else {
             //don't show clickable checkboxes/status to client
@@ -6704,10 +6835,28 @@ class Projects extends Security_Controller {
             if ($task_ids) {
                 $tasks_ids_array = explode('-', $task_ids);
                 $now = get_current_utc_time();
+                $in_review_status_id = function_exists('get_in_review_task_status_id') ? (int) get_in_review_task_status_id() : 0;
+                $done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
+                $changes_status_id = function_exists('get_changes_task_status_id') ? (int) get_changes_task_status_id() : 0;
+
+                if (array_key_exists("status_id", $data)) {
+                    $target_status_id = (int) get_array_value($data, "status_id");
+                    foreach ($tasks_ids_array as $check_id) {
+                        $check_task = $this->Tasks_model->get_one($check_id);
+                        $status_err = $this->_validate_task_status_transition($check_task, $target_status_id);
+                        if ($status_err !== "") {
+                            echo json_encode(array("success" => false, 'message' => $status_err));
+                            return false;
+                        }
+                    }
+                }
+
+                $stopped_timers_total = 0;
 
                 foreach ($tasks_ids_array as $id) {
-                    unset($data["activity_log_id"]);
-                    unset($data["status_changed_at"]);
+                    $task_data = $data;
+                    unset($task_data["activity_log_id"]);
+                    unset($task_data["status_changed_at"]);
 
                     //check user's permission on this task's project
                     $task_info = $this->Tasks_model->get_one($id);
@@ -6716,23 +6865,22 @@ class Projects extends Security_Controller {
                         app_redirect("forbidden");
                     }
 
-                    if (array_key_exists("status_id", $data)) {
-                        $target_status_id = (int) get_array_value($data, "status_id");
-                        $in_review_status_id = function_exists('get_in_review_task_status_id') ? (int) get_in_review_task_status_id() : 0;
-                        $done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
+                    $old_status_id = (int) $task_info->status_id;
+                    $target_status_id = array_key_exists("status_id", $task_data) ? (int) get_array_value($task_data, "status_id") : $old_status_id;
 
-                        if ($task_info->status_id !== get_array_value($data, "status_id")) {
-                            $data["status_changed_at"] = $now;
+                    if (array_key_exists("status_id", $task_data)) {
+                        if ($old_status_id !== $target_status_id) {
+                            $task_data["status_changed_at"] = $now;
                             if (function_exists('apply_review_stamp_on_status_change')) {
-                                apply_review_stamp_on_status_change($task_info, $target_status_id, $data, $now);
+                                apply_review_stamp_on_status_change($task_info, $target_status_id, $task_data, $now);
                             }
                             if (function_exists('apply_task_points_review_rules_on_status_change')) {
-                                apply_task_points_review_rules_on_status_change($task_info, $target_status_id, $data, $now);
+                                apply_task_points_review_rules_on_status_change($task_info, $target_status_id, $task_data, $now);
                             }
                         }
                     }
 
-                    $task_save_data = $data;
+                    $task_save_data = $task_data;
                     if (array_key_exists("points", $task_save_data) && function_exists("task_points_second_edit_blocked") && task_points_second_edit_blocked($task_info, $task_save_data["points"])) {
                         unset($task_save_data["points"]);
                     } else if (array_key_exists("points", $task_save_data) && (float) $task_info->points !== (float) $task_save_data["points"]) {
@@ -6742,15 +6890,23 @@ class Projects extends Security_Controller {
                     $save_id = $this->Tasks_model->ci_save($task_save_data, $id);
 
                     if ($save_id) {
+                        if (array_key_exists("status_id", $task_data) && $old_status_id !== $target_status_id) {
+                            $stopped_timers_total += $this->_stop_user_timers_if_moved_to_review($save_id, $old_status_id, $target_status_id, $now);
+                        }
                         //we don't send notification if the task is changing on the same position
-                        $activity_log_id = get_array_value($data, "activity_log_id");
+                        $activity_log_id = get_array_value($task_save_data, "activity_log_id");
                         if ($activity_log_id) {
                             log_notification("project_task_updated", array("project_id" => $project_id, "task_id" => $save_id, "activity_log_id" => $activity_log_id));
                         }
                     }
                 }
 
-                echo json_encode(array("success" => true, 'message' => app_lang('record_saved')));
+                $response = array("success" => true, 'message' => app_lang('record_saved'));
+                if ($stopped_timers_total > 0) {
+                    $response["timer_stopped_for_review"] = true;
+                    $response["timer_stopped_message"] = app_lang("timer_stopped_because_sent_for_review");
+                }
+                echo json_encode($response);
             }
         } else {
             echo json_encode(array('success' => false, 'message' => app_lang('no_field_has_selected')));
@@ -8801,7 +8957,10 @@ class Projects extends Security_Controller {
             $reason_sub = !empty($proj["reason"])
                 ? '<div class="small text-off">' . htmlspecialchars($proj["reason"]) . '</div>'
                 : "";
-            $points = '<span title="' . $tooltip . '">' . htmlspecialchars($proj["queue_label_short"] ?? $proj["queue_label"])
+            $display_points = !empty($proj["held_label"])
+                ? $proj["held_label"]
+                : ($proj["queue_label_short"] ?? $proj["queue_label"]);
+            $points = '<span title="' . $tooltip . '">' . htmlspecialchars($display_points)
                 . '</span>' . $reason_sub;
             $assignee_name = !empty($data->assigned_to_user) ? $data->assigned_to_user : ($proj["assignee_name"] ?? "");
             $approve_attrs .= ' data-award="' . htmlspecialchars($proj["award_label"]) . '"'
@@ -8866,9 +9025,12 @@ class Projects extends Security_Controller {
             "status_changed_at" => $now
         );
 
-        // Phase 17C: lock timer/lateness before Done if In-review task missed the earlier lock
+        // Phase 17C: lock timer/lateness & review clock freeze before Done
         if (function_exists("ensure_task_points_review_rules_locked")) {
             ensure_task_points_review_rules_locked($task_info);
+        }
+        if (function_exists("apply_task_points_review_rules_on_status_change")) {
+            apply_task_points_review_rules_on_status_change($task_info, $done_status_id, $data, $now);
         }
         if (function_exists("lock_task_points_review_rules") && function_exists("is_task_points_review_rules_applicable")
             && is_task_points_review_rules_applicable($task_info)) {

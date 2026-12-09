@@ -303,6 +303,14 @@ if (!function_exists('calculate_task_point_result')) {
             $completed_local = convert_date_utc_to_local($lateness_at, "Y-m-d H:i:s");
         } else if (function_exists("is_task_points_review_rules_applicable")
             && is_task_points_review_rules_applicable($task)
+            && function_exists("get_task_review_effective_eval_at")) {
+            $eval_utc = get_task_review_effective_eval_at($task, $completed_at);
+            $completed_local = convert_date_utc_to_local($eval_utc, "Y-m-d H:i:s");
+            if (!$completed_at) {
+                $result["is_preview"] = true;
+            }
+        } else if (function_exists("is_task_points_review_rules_applicable")
+            && is_task_points_review_rules_applicable($task)
             && !empty($task->first_review_submitted_at)
             && $task->first_review_submitted_at !== "0000-00-00 00:00:00") {
             $completed_local = convert_date_utc_to_local($task->first_review_submitted_at, "Y-m-d H:i:s");

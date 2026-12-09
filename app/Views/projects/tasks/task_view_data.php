@@ -28,10 +28,16 @@ $point_display = get_task_point_display($model_info);
                             <p> 
                                 <span class='badge badge-light mr5' title='<?php echo app_lang("points"); ?>'><?php echo get_update_task_info_anchor_data($model_info, "points", $can_edit_tasks); ?></span>
                                 <?php
-                                if ($point_display["is_reduced"]) {
+                                if (!empty($point_display["is_held"]) && !empty($point_display["held_label"])) {
+                                    $held_title = !empty($point_display["reduction_reason"]) ? $point_display["reduction_reason"] : app_lang("held_points");
+                                    echo "<span class='badge task-points-badge mr5' title='" . htmlspecialchars($held_title, ENT_QUOTES, 'UTF-8') . "'>" . htmlspecialchars($point_display["held_label"]) . "</span>";
+                                } else if ($point_display["is_reduced"]) {
                                     echo "<span class='badge task-points-badge mr5' title='" . htmlspecialchars($point_display["reduction_reason"]) . "'>" . app_lang("earned_points") . ": " . format_task_point_value($point_display["earned_points"]) . "</span>";
                                 }
-                                echo "<span class='badge' style='background:$model_info->status_color; '>" . get_update_task_info_anchor_data($model_info, "status", (!empty($can_edit_tasks) || !empty($can_edit_task_status))) . "</span>";
+                                $done_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
+                                $is_already_done = ($done_id && isset($model_info->status_id) && (int) $model_info->status_id === $done_id) || (isset($model_info->status_key_name) && $model_info->status_key_name === "done");
+                                $can_change_status_in_modal = (!empty($can_edit_tasks) || !empty($can_edit_task_status)) && (!$is_already_done || !isset($can_reopen_done_task) || !empty($can_reopen_done_task));
+                                echo "<span class='badge' style='background:$model_info->status_color; '>" . get_update_task_info_anchor_data($model_info, "status", $can_change_status_in_modal) . "</span>";
                                 ?>
                             </p>
                         </div>
@@ -64,7 +70,15 @@ $point_display = get_task_point_display($model_info);
                     <div class="col-md-12 mb15">
                         <strong><?php echo app_lang('points') . ": "; ?></strong>
                         <?php echo format_task_point_value($point_display["original_points"]); ?>
-                        <?php if ($point_display["is_reduced"]) { ?>
+                        <?php if (!empty($point_display["is_held"]) && !empty($point_display["held_label"])) { ?>
+                            <span class="badge task-points-badge ms-1"><?php echo htmlspecialchars($point_display["held_label"]); ?></span>
+                            <?php if ($point_display["is_reduced"]) { ?>
+                                <div class="small <?php echo $point_display["is_preview"] ? "text-warning" : "text-danger"; ?> mt5">
+                                    <i data-feather="alert-circle" class="icon-14"></i>
+                                    <?php echo $point_display["reduction_reason"]; ?>
+                                </div>
+                            <?php } ?>
+                        <?php } else if ($point_display["is_reduced"]) { ?>
                             <span class="badge task-points-badge ms-1"><?php echo app_lang("earned_points") . ": " . format_task_point_value($point_display["earned_points"]); ?></span>
                             <div class="small <?php echo $point_display["is_preview"] ? "text-warning" : "text-danger"; ?> mt5">
                                 <i data-feather="alert-circle" class="icon-14"></i>

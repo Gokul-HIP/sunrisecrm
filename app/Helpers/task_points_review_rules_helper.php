@@ -133,15 +133,121 @@ if (!function_exists('get_task_timer_lock_map')) {
 
 }
 
+if (!function_exists('get_task_review_clock_meta')) {
+
+    function get_task_review_clock_meta($task) {
+        $map = get_task_timer_lock_map($task);
+        $meta = isset($map["_review_clock"]) && is_array($map["_review_clock"]) ? $map["_review_clock"] : array();
+        return array(
+            "wait_sec" => max(0, (int) ($meta["wait_sec"] ?? 0)),
+            "paused_at" => !empty($meta["paused_at"]) ? (string) $meta["paused_at"] : null,
+            "frozen_eval_at" => !empty($meta["frozen_eval_at"]) ? (string) $meta["frozen_eval_at"] : null,
+        );
+    }
+
+}
+
+if (!function_exists('set_task_review_clock_meta')) {
+
+    function set_task_review_clock_meta($task_info, &$data, $clock_meta) {
+        $map = array();
+        if (!empty($data["timer_lock_json"])) {
+            $d = json_decode($data["timer_lock_json"], true);
+            if (is_array($d)) {
+                $map = $d;
+            }
+        } else {
+            $map = get_task_timer_lock_map($task_info);
+        }
+        $map["_review_clock"] = array(
+            "wait_sec" => max(0, (int) ($clock_meta["wait_sec"] ?? 0)),
+            "paused_at" => !empty($clock_meta["paused_at"]) ? (string) $clock_meta["paused_at"] : null,
+            "frozen_eval_at" => !empty($clock_meta["frozen_eval_at"]) ? (string) $clock_meta["frozen_eval_at"] : null,
+        );
+        $json = json_encode($map);
+        $data["timer_lock_json"] = $json;
+        if ($task_info) {
+            $task_info->timer_lock_json = $json;
+        }
+    }
+
+}
+
+if (!function_exists('get_task_review_effective_eval_at')) {
+
+    /**
+     * Compute effective UTC timestamp for lateness evaluation:
+     * - While in In review: frozen at submission time minus accumulated review waiting seconds.
+     * - After Request Changes (waiting with assignee): current UTC minus prior review waiting seconds
+     *   so review waiting time never counts as lateness while the clock runs again from request time.
+     * - When Done: uses frozen review moment (waiting time before approval never adds lateness).
+     */
+    function get_task_review_effective_eval_at($task, $fallback_completed_at = "") {
+        if (!$task) {
+            return $fallback_completed_at ?: get_current_utc_time();
+        }
+        $clock = get_task_review_clock_meta($task);
+        $wait_sec = $clock["wait_sec"];
+        $status_id = isset($task->status_id) ? (int) $task->status_id : 0;
+        $in_review_id = function_exists("get_in_review_task_status_id") ? (int) get_in_review_task_status_id() : 0;
+        $done_id = function_exists("get_done_task_status_id") ? (int) get_done_task_status_id() : 0;
+
+        if ($in_review_id && $status_id === $in_review_id) {
+            if (!empty($clock["frozen_eval_at"])) {
+                return $clock["frozen_eval_at"];
+            }
+            if (!empty($task->submitted_for_review_at) && $task->submitted_for_review_at !== "0000-00-00 00:00:00") {
+                $ts = strtotime($task->submitted_for_review_at . " UTC");
+                if ($ts !== false) {
+                    return gmdate("Y-m-d H:i:s", $ts - $wait_sec);
+                }
+            }
+            if (!empty($task->first_review_submitted_at) && $task->first_review_submitted_at !== "0000-00-00 00:00:00") {
+                return $task->first_review_submitted_at;
+            }
+            return $fallback_completed_at ?: get_current_utc_time();
+        }
+
+        if ($done_id && $status_id === $done_id) {
+            if (!empty($clock["frozen_eval_at"])) {
+                return $clock["frozen_eval_at"];
+            }
+            if (!empty($task->submitted_for_review_at) && $task->submitted_for_review_at !== "0000-00-00 00:00:00") {
+                $ts = strtotime($task->submitted_for_review_at . " UTC");
+                if ($ts !== false) {
+                    return gmdate("Y-m-d H:i:s", $ts - $wait_sec);
+                }
+            }
+            if (!empty($task->first_review_submitted_at) && $task->first_review_submitted_at !== "0000-00-00 00:00:00") {
+                return $task->first_review_submitted_at;
+            }
+            $use_at = $fallback_completed_at ?: ((!empty($task->status_changed_at) && $task->status_changed_at !== "0000-00-00 00:00:00") ? $task->status_changed_at : get_current_utc_time());
+            if ($wait_sec > 0) {
+                $ts = strtotime($use_at . " UTC");
+                if ($ts !== false) {
+                    return gmdate("Y-m-d H:i:s", $ts - $wait_sec);
+                }
+            }
+            return $use_at;
+        }
+
+        // With assignee (e.g. Changes / In progress / To Do): clock runs again subtracting only prior review wait
+        $now_at = $fallback_completed_at ?: get_current_utc_time();
+        if ($wait_sec > 0) {
+            $ts = strtotime($now_at . " UTC");
+            if ($ts !== false) {
+                return gmdate("Y-m-d H:i:s", $ts - $wait_sec);
+            }
+        }
+        return $now_at;
+    }
+
+}
+
 if (!function_exists('lock_task_points_review_rules')) {
 
     /**
-     * Lock timer results + first_review_submitted_at once.
-     * Mutates $data for save; also updates $task_info properties for in-request use.
-     *
-     * Freeze moment preference: existing first_review → submitted stamp (in $data or on task) → $now.
-     * Never use a later "now" when the review stamp already captured the submission instant
-     * (so a post-submit timer cannot rescue an unlocked-in-review task).
+     * Lock timer results + first_review_submitted_at once, and initialize/pause review clock.
      */
     function lock_task_points_review_rules($task_info, &$data, $now = null) {
         if (!$task_info) {
@@ -155,34 +261,41 @@ if (!function_exists('lock_task_points_review_rules')) {
         if (!is_task_points_review_rules_applicable($task_info)) {
             return;
         }
-        if (!empty($task_info->points_rules_locked_at) && $task_info->points_rules_locked_at !== "0000-00-00 00:00:00") {
-            // Already locked — never re-evaluate timer; never clear first_review_submitted_at
-            if (empty($task_info->first_review_submitted_at) || $task_info->first_review_submitted_at === "0000-00-00 00:00:00") {
-                if (!$now) {
-                    $now = get_current_utc_time();
-                }
-                $repair = $now;
-                if (!empty($task_info->submitted_for_review_at) && $task_info->submitted_for_review_at !== "0000-00-00 00:00:00") {
-                    $repair = $task_info->submitted_for_review_at;
-                }
-                $data["first_review_submitted_at"] = $repair;
-                $task_info->first_review_submitted_at = $repair;
-            }
-            return;
-        }
         if (!$now) {
             $now = get_current_utc_time();
         }
+        if (!empty($task_info->points_rules_locked_at) && $task_info->points_rules_locked_at !== "0000-00-00 00:00:00") {
+            // Already locked — never re-evaluate timer; update pause clock cleanly
+            if (empty($task_info->first_review_submitted_at) || $task_info->first_review_submitted_at === "0000-00-00 00:00:00") {
+                $repair = (!empty($task_info->submitted_for_review_at) && $task_info->submitted_for_review_at !== "0000-00-00 00:00:00")
+                    ? $task_info->submitted_for_review_at
+                    : $now;
+                $data["first_review_submitted_at"] = $repair;
+                $task_info->first_review_submitted_at = $repair;
+            }
+            $clock = get_task_review_clock_meta($task_info);
+            $wait_sec = $clock["wait_sec"];
+            $submit_ref = (!empty($task_info->submitted_for_review_at) && $task_info->submitted_for_review_at !== "0000-00-00 00:00:00")
+                ? $task_info->submitted_for_review_at
+                : $now;
+            if (empty($clock["frozen_eval_at"])) {
+                $sub_ts = strtotime($submit_ref . " UTC");
+                $clock["paused_at"] = $submit_ref;
+                $clock["frozen_eval_at"] = ($sub_ts !== false) ? gmdate("Y-m-d H:i:s", $sub_ts - $wait_sec) : $submit_ref;
+                set_task_review_clock_meta($task_info, $data, $clock);
+            }
+            return;
+        }
 
         $as_of = null;
-        if (!empty($task_info->first_review_submitted_at) && $task_info->first_review_submitted_at !== "0000-00-00 00:00:00") {
-            $as_of = $task_info->first_review_submitted_at;
-        } else if (!empty($data["first_review_submitted_at"]) && $data["first_review_submitted_at"] !== "0000-00-00 00:00:00") {
-            $as_of = $data["first_review_submitted_at"];
-        } else if (!empty($data["submitted_for_review_at"]) && $data["submitted_for_review_at"] !== "0000-00-00 00:00:00") {
+        if (!empty($data["submitted_for_review_at"]) && $data["submitted_for_review_at"] !== "0000-00-00 00:00:00") {
             $as_of = $data["submitted_for_review_at"];
         } else if (!empty($task_info->submitted_for_review_at) && $task_info->submitted_for_review_at !== "0000-00-00 00:00:00") {
             $as_of = $task_info->submitted_for_review_at;
+        } else if (!empty($task_info->first_review_submitted_at) && $task_info->first_review_submitted_at !== "0000-00-00 00:00:00") {
+            $as_of = $task_info->first_review_submitted_at;
+        } else if (!empty($data["first_review_submitted_at"]) && $data["first_review_submitted_at"] !== "0000-00-00 00:00:00") {
+            $as_of = $data["first_review_submitted_at"];
         } else {
             $as_of = $now;
         }
@@ -199,6 +312,11 @@ if (!function_exists('lock_task_points_review_rules')) {
         if (empty($lock) && !empty($task_info->assigned_to)) {
             $lock[(string) (int) $task_info->assigned_to] = 0;
         }
+        $lock["_review_clock"] = array(
+            "wait_sec" => 0,
+            "paused_at" => $as_of,
+            "frozen_eval_at" => $as_of,
+        );
         $json = json_encode($lock);
         $data["timer_lock_json"] = $json;
         $data["points_rules_locked_at"] = $now;
@@ -321,18 +439,10 @@ if (!function_exists('calculate_task_participant_award_preview')) {
         $result["applicable"] = $applicable;
         $changes_count = isset($task->review_changes_count) ? (int) $task->review_changes_count : 0;
 
-        // Lateness evaluation moment (locked at first In review / direct Done).
-        // Fallback to submitted_for_review_at when lock columns are not yet filled
-        // so queue/approve projection matches the freeze the stamp already captured.
+        // Lateness evaluation moment via shared review pause-resume clock
         $eval_at = $completed_at;
         if ($applicable) {
-            if (!empty($task->first_review_submitted_at) && $task->first_review_submitted_at !== "0000-00-00 00:00:00") {
-                $eval_at = $task->first_review_submitted_at;
-            } else if (!empty($task->submitted_for_review_at) && $task->submitted_for_review_at !== "0000-00-00 00:00:00") {
-                $eval_at = $task->submitted_for_review_at;
-            } else if (!$eval_at) {
-                $eval_at = get_current_utc_time();
-            }
+            $eval_at = get_task_review_effective_eval_at($task, $completed_at);
         }
 
         $held_total = 0.0;
@@ -570,11 +680,11 @@ if (!function_exists('get_task_projected_award_display')) {
         $reason = implode("; ", $reasons);
 
         $will = app_lang("will_award_points") ?: "Will award %s of %s";
-        $held = app_lang("held_award_points") ?: "Held %s of %s";
+        $held = app_lang("held_points_on_hold") ?: "%s (on hold)";
         $on_approval = app_lang("on_approval_will_award") ?: "On approval will award %s of %s";
 
         $queue_label = sprintf($will, $award_label, $orig_label);
-        $held_label = sprintf($held, $award_label, $orig_label);
+        $held_label = sprintf($held, $award_label);
         $approval_label = sprintf($on_approval, $award_label, $orig_label);
         if ($reason !== "") {
             $approval_label .= " (" . $reason . ")";
@@ -699,9 +809,40 @@ if (!function_exists('apply_task_points_review_rules_on_status_change')) {
         $done_id = (int) get_done_task_status_id();
         $changes_id = (int) get_changes_task_status_id();
 
-        // Lock on first In review or direct Done (skip-review)
+        // Leaving In review -> non-Done (e.g. Request Changes or moved back to In progress):
+        // accumulate waiting duration so review wait time never counts as lateness.
+        if ($in_review_id && $old_id === $in_review_id && (!$done_id || $new_id !== $done_id)) {
+            $clock = get_task_review_clock_meta($task_info);
+            $paused_at = $clock["paused_at"];
+            if (!$paused_at && !empty($task_info->submitted_for_review_at) && $task_info->submitted_for_review_at !== "0000-00-00 00:00:00") {
+                $paused_at = $task_info->submitted_for_review_at;
+            }
+            if (!$paused_at && !empty($task_info->first_review_submitted_at) && $task_info->first_review_submitted_at !== "0000-00-00 00:00:00") {
+                $paused_at = $task_info->first_review_submitted_at;
+            }
+            if ($paused_at) {
+                $p_ts = strtotime($paused_at . " UTC");
+                $n_ts = strtotime($now . " UTC");
+                if ($p_ts !== false && $n_ts !== false && $n_ts > $p_ts) {
+                    $clock["wait_sec"] += ($n_ts - $p_ts);
+                }
+            }
+            $clock["paused_at"] = null;
+            $clock["frozen_eval_at"] = null;
+            set_task_review_clock_meta($task_info, $data, $clock);
+        }
+
+        // Entering In review (first or re-submit) or direct Done (skip-review): lock & freeze clock
         if (($in_review_id && $new_id === $in_review_id) || ($done_id && $new_id === $done_id && $old_id !== $in_review_id)) {
             lock_task_points_review_rules($task_info, $data, $now);
+        }
+
+        // In review -> Done: lock frozen_eval_at cleanly at submission time
+        if ($in_review_id && $done_id && $old_id === $in_review_id && $new_id === $done_id) {
+            $eval_at = get_task_review_effective_eval_at($task_info, $now);
+            $clock = get_task_review_clock_meta($task_info);
+            $clock["frozen_eval_at"] = $eval_at;
+            set_task_review_clock_meta($task_info, $data, $clock);
         }
 
         // Change rounds: entering Changes from anywhere (queue Request changes, or Done->Changes)

@@ -140,9 +140,21 @@
         $.ajax({
             url: '<?php echo_uri("projects/save_task_sort_and_status") ?>',
             type: "POST",
+            dataType: "json",
             data: {id: id, sort: newSort, status_id: status, project_id: project_id},
-            success: function () {
+            success: function (result) {
                 appLoader.hide();
+
+                if (result && result.success === false) {
+                    appAlert.error(result.message || "<?php echo htmlspecialchars(app_lang('error_occurred'), ENT_QUOTES, 'UTF-8'); ?>");
+                    $("#reload-kanban-button:visible").trigger("click");
+                    return;
+                }
+
+                if (result && result.timer_stopped_for_review && result.timer_stopped_message) {
+                    appAlert.info(result.timer_stopped_message, {duration: 6000});
+                    $("#reload-kanban-button:visible").trigger("click");
+                }
 
                 if (typeof window.refreshTaskPointsWidgets === "function") {
                     window.refreshTaskPointsWidgets();
@@ -184,6 +196,7 @@
 
 
 <?php if ($login_user->user_type == "staff" || ($login_user->user_type == "client" && $can_edit_tasks)) { ?>
+            var kanbanDoneStatusId = "<?php echo function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0; ?>";
             $(".kanban-item-list").each(function (index) {
                 var id = this.id;
 
@@ -192,6 +205,14 @@
                     group: "kanban-item-list",
                     filter: ".disable-dragging",
                     cancel: ".disable-dragging",
+                    onMove: function (evt) {
+                        var targetStatusId = $(evt.to).attr("data-status_id");
+                        if (evt.to !== evt.from && kanbanDoneStatusId && kanbanDoneStatusId !== "0" && String(targetStatusId) === kanbanDoneStatusId) {
+                            if ($(evt.dragged).attr("data-can-mark-done") === "0") {
+                                return false;
+                            }
+                        }
+                    },
                     onAdd: function (e, x) {
                         //moved to another column. update bothe sort and status
                         var status_id = $(e.item).closest(".kanban-item-list").attr("data-status_id");

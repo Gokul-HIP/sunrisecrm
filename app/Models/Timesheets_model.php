@@ -290,6 +290,41 @@ class Timesheets_model extends Crud_model {
         }
     }
 
+    function stop_open_timers_for_task_user($task_id, $user_id, $end_time_utc = "", $default_note = "") {
+        $task_id = (int) $task_id;
+        $user_id = (int) $user_id;
+        if (!$task_id || !$user_id) {
+            return 0;
+        }
+
+        $open_timers = parent::get_all_where(array(
+            "task_id" => $task_id,
+            "user_id" => $user_id,
+            "status" => "open",
+            "deleted" => 0
+        ))->getResult();
+
+        if (!$open_timers) {
+            return 0;
+        }
+
+        $end_at = $end_time_utc ? $end_time_utc : get_current_utc_time();
+        $stopped = 0;
+        foreach ($open_timers as $timer) {
+            $note = !empty($timer->note) ? $timer->note : $default_note;
+            $save_data = array(
+                "end_time" => $end_at,
+                "status" => "logged",
+                "note" => $note,
+                "task_id" => $task_id
+            );
+            if (parent::ci_save($save_data, $timer->id)) {
+                $stopped++;
+            }
+        }
+        return $stopped;
+    }
+
     function get_open_timers($user_id = 0) {
         $timesheet_table = $this->db->prefixTable('project_time');
         $projects_table = $this->db->prefixTable('projects');

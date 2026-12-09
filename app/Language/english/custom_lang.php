@@ -556,5 +556,12 @@ $lang["create_recurring_tasks_mode_before_days"] = "Before start date (using day
 $lang["can_update_task_status"] = "Can update task status only";
 $lang["yes_tasks_assigned_or_collaborator"] = "Yes - tasks assigned to me or where I am a collaborator";
 $lang["yes_all_tasks"] = "Yes - all tasks";
+$lang["can_mark_task_done"] = "Can mark tasks as Done";
+$lang["yes_tasks_i_created"] = "Yes - tasks I created";
+
+$lang["created_by_recurring_task"] = "Created by recurring task %s";
+$lang["held_points_on_hold"] = "%s (on hold)";
+$lang["timer_stopped_because_sent_for_review"] = "Timer stopped because task was sent for review";
+$lang["cannot_start_timer_in_review"] = "Timer cannot be started while task is In review. Move it back first.";
 
 return $lang;

@@ -1867,10 +1867,94 @@ if (!function_exists('can_edit_this_task_status')) {
         }
 
         $user_id = (int) $user->id;
-        if ($is_project_member === false) {
+        // Any assignee or collaborator on a task may update its status regardless of
+        // whether they are listed in rise_project_members or have can_update_task_status set.
+        if ($assigned_to > 0 && $assigned_to === $user_id) {
+            return true;
+        }
+        if ($collaborators !== "") {
+            $collab_ids = array_map('intval', array_filter(array_map('trim', explode(",", $collaborators))));
+            if (in_array($user_id, $collab_ids, true)) {
+                return true;
+            }
+        }
+
+        $is_member = $is_project_member;
+        if ($is_member === null && $project_id > 0) {
+            if (!isset($member_projects_by_user[$user_id])) {
+                $db = db_connect();
+                $pm_table = $db->prefixTable("project_members");
+                $rows = $db->query("SELECT project_id FROM $pm_table WHERE deleted=0 AND user_id=?", array($user_id))->getResult();
+                $map = array();
+                foreach ($rows as $row) {
+                    $map[(int) $row->project_id] = true;
+                }
+                $member_projects_by_user[$user_id] = $map;
+            }
+            $is_member = !empty($member_projects_by_user[$user_id][$project_id]);
+        }
+
+        if ($is_member === false) {
             return false;
         }
-        if ($is_project_member === null && $project_id > 0) {
+
+        if (get_array_value($permissions, "can_edit_tasks") == "1") {
+            return true;
+        }
+
+        $status_perm = get_array_value($permissions, "can_update_task_status");
+        if ($status_perm === "all") {
+            return true;
+        }
+
+        return false;
+    }
+
+}
+
+if (!function_exists('can_user_mark_task_done')) {
+
+    /**
+     * Who may see "Done" in status controls and move a task into Done:
+     * admin, can_manage_all_projects (managers/PMs), or role permission
+     * can_mark_task_done ("all", or "created_only" when user created the task).
+     * Missing/empty key defaults to No ("") so Team Members never see Done by default.
+     */
+    function can_user_mark_task_done($task_info = null, $login_user = null) {
+        static $member_projects_by_user = array();
+
+        $user = $login_user;
+        if (!$user) {
+            $ci = new \App\Controllers\Security_Controller(false);
+            $user = $ci->login_user;
+        }
+        if (!$user || empty($user->id) || $user->user_type !== "staff") {
+            return false;
+        }
+        if (!empty($user->is_admin)) {
+            return true;
+        }
+
+        $permissions = $user->permissions ?? array();
+        if (is_string($permissions) && $permissions !== "") {
+            $unserialized = @unserialize($permissions);
+            $permissions = is_array($unserialized) ? $unserialized : array();
+        } else if (!is_array($permissions)) {
+            $permissions = array();
+        }
+
+        if (get_array_value($permissions, "can_manage_all_projects") == "1" && get_array_value($permissions, "can_edit_tasks") == "1") {
+            return true;
+        }
+
+        $user_id = (int) $user->id;
+        $project_id = is_object($task_info) ? (int) ($task_info->project_id ?? 0) : (is_array($task_info) ? (int) ($task_info["project_id"] ?? 0) : 0);
+        $mark_done_perm = get_array_value($permissions, "can_mark_task_done");
+        if ($mark_done_perm !== "all" && $mark_done_perm !== "created_only") {
+            return false;
+        }
+
+        if ($project_id > 0) {
             if (!isset($member_projects_by_user[$user_id])) {
                 $db = db_connect();
                 $pm_table = $db->prefixTable("project_members");
@@ -1886,26 +1970,67 @@ if (!function_exists('can_edit_this_task_status')) {
             }
         }
 
-        if (get_array_value($permissions, "can_edit_tasks") == "1") {
+        if ($mark_done_perm === "all") {
             return true;
         }
 
-        $status_perm = get_array_value($permissions, "can_update_task_status");
-        if ($status_perm === "all") {
+        $created_by = is_object($task_info) ? (int) ($task_info->created_by ?? 0) : (is_array($task_info) ? (int) ($task_info["created_by"] ?? 0) : 0);
+        return ($created_by > 0 && $created_by === $user_id);
+    }
+
+}
+
+if (!function_exists('can_user_reopen_done_task')) {
+
+    /**
+     * A task already in Done may only be moved out of Done by someone who
+     * can mark it Done OR has "Can edit tasks" on that project.
+     */
+    function can_user_reopen_done_task($task_info = null, $login_user = null) {
+        static $member_projects_by_user = array();
+
+        if (can_user_mark_task_done($task_info, $login_user)) {
             return true;
         }
-        if ($status_perm === "assigned_or_collaborator") {
-            if ($assigned_to === $user_id) {
-                return true;
-            }
-            if ($collaborators !== "") {
-                $collab_ids = array_map('intval', array_filter(array_map('trim', explode(",", $collaborators))));
-                return in_array($user_id, $collab_ids, true);
-            }
+
+        $user = $login_user;
+        if (!$user) {
+            $ci = new \App\Controllers\Security_Controller(false);
+            $user = $ci->login_user;
+        }
+        if (!$user || empty($user->id) || $user->user_type !== "staff") {
             return false;
         }
 
-        return false;
+        $permissions = $user->permissions ?? array();
+        if (is_string($permissions) && $permissions !== "") {
+            $unserialized = @unserialize($permissions);
+            $permissions = is_array($unserialized) ? $unserialized : array();
+        } else if (!is_array($permissions)) {
+            $permissions = array();
+        }
+
+        if (get_array_value($permissions, "can_edit_tasks") != "1") {
+            return false;
+        }
+
+        $project_id = is_object($task_info) ? (int) ($task_info->project_id ?? 0) : (is_array($task_info) ? (int) ($task_info["project_id"] ?? 0) : 0);
+        if ($project_id > 0) {
+            $user_id = (int) $user->id;
+            if (!isset($member_projects_by_user[$user_id])) {
+                $db = db_connect();
+                $pm_table = $db->prefixTable("project_members");
+                $rows = $db->query("SELECT project_id FROM $pm_table WHERE deleted=0 AND user_id=?", array($user_id))->getResult();
+                $map = array();
+                foreach ($rows as $row) {
+                    $map[(int) $row->project_id] = true;
+                }
+                $member_projects_by_user[$user_id] = $map;
+            }
+            return !empty($member_projects_by_user[$user_id][$project_id]);
+        }
+
+        return true;
     }
 
 }

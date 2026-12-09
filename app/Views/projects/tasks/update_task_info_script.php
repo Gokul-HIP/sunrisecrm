@@ -1,5 +1,7 @@
 <?php
 $changes_status_id = function_exists('get_changes_task_status_id') ? (int) get_changes_task_status_id() : 0;
+$done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
+$allow_done_option = !isset($can_mark_task_done) || !empty($can_mark_task_done);
 
 $status_dropdown_for_update = array();
 // Keep current Changes label resolvable for select2 (not offered as a new choice).
@@ -9,6 +11,9 @@ if (!empty($model_info->status_id) && $changes_status_id && (int) $model_info->s
 foreach ($statuses as $status) {
     if ((int) $status->id === $changes_status_id || $status->key_name === "changes") {
         continue; // Never offer Changes as a new selectable choice
+    }
+    if (!$allow_done_option && (($done_status_id && (int) $status->id === $done_status_id) || $status->key_name === "done") && (int) $model_info->status_id !== (int) $status->id) {
+        continue; // Normal team members can move up to In review, not Done
     }
     $status_dropdown_for_update[] = array("id" => $status->id, "text" => $status->key_name ? app_lang($status->key_name) : $status->title);
 }
@@ -107,6 +112,19 @@ foreach ($points_dropdown as $key => $value) {
                             $instance.closest("span").css("background-color", response.status_color);
                         }
 
+                        if (response.timer_stopped_for_review && response.timer_stopped_message) {
+                            appAlert.info(response.timer_stopped_message, {duration: 6000});
+                            var stoppedTaskId = $instance.attr("data-id") || response.id;
+                            $("#task-running-timers-" + stoppedTaskId).remove();
+                            $("#task-timer-action-" + stoppedTaskId).html(
+                                "<span id='start-timer-btn-" + stoppedTaskId + "'>" +
+                                "<a href='#' class='btn btn-success disabled' disabled='true' data-bs-toggle='tooltip' title='<?php echo htmlspecialchars(app_lang('cannot_start_timer_in_review'), ENT_QUOTES, 'UTF-8'); ?>'>" +
+                                "<i data-feather='clock' class='icon-16'></i> <?php echo htmlspecialchars(app_lang('start_timer'), ENT_QUOTES, 'UTF-8'); ?>" +
+                                "</a></span>"
+                            );
+                            feather.replace();
+                        }
+
                         if (type === "milestone_id" && response.milestone_id === "0") {
                             setTimeout(function () {
                                 $instance.html("<span class='text-off'><?php echo app_lang("add") . " " . app_lang("milestone"); ?><span>");
@@ -158,6 +176,9 @@ foreach ($points_dropdown as $key => $value) {
                         if (typeof window.reloadGantt === "function") {
                             window.reloadGantt(true);
                         }
+                    } else if (response && response.message) {
+                        appLoader.hide();
+                        appAlert.error(response.message);
                     }
                 }
             });

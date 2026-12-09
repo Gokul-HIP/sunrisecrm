@@ -2,7 +2,9 @@
 helper('content_calendar');
 
 $task_id = (isset($model_info) && is_object($model_info) && !empty($model_info->id)) ? (int) $model_info->id : 0;
-$link_info = $task_id ? cc_get_task_link_info($task_id) : null;
+$is_multi_add = (isset($add_type) && $add_type === "multiple");
+$is_edit_task = ($task_id > 0 && !$is_multi_add);
+$link_info = $is_edit_task ? cc_get_task_link_info($task_id) : null;
 $all_content_types = function_exists('cc_get_all_content_types') ? (array) cc_get_all_content_types() : array();
 ?>
 
@@ -179,7 +181,7 @@ $all_content_types = function_exists('cc_get_all_content_types') ? (array) cc_ge
 }
 </style>
 
-<?php if ($task_id) { ?>
+<?php if ($is_edit_task) { ?>
     <!-- Edit mode -->
     <?php if ($link_info && !empty($link_info->is_linked)) { ?>
         <!-- Linked task: read-only Content link, type pill, status pill -->
@@ -361,6 +363,8 @@ $all_content_types = function_exists('cc_get_all_content_types') ? (array) cc_ge
         var loadedItems = {};
         var clientsLoaded = false;
 
+        $(document).off(".ccTaskModal");
+
         function escapeHtml(str) {
             if (str === null || str === undefined) return "";
             return $("<div>").text(String(str)).html();
@@ -418,7 +422,7 @@ $all_content_types = function_exists('cc_get_all_content_types') ? (array) cc_ge
             if (window.feather) { feather.replace(); }
         }
 
-        $(document).on("click", "#cc-clear-project-suggestion", function (e) {
+        $(document).on("click.ccTaskModal", "#cc-clear-project-suggestion", function (e) {
             e.preventDefault();
             lastSuggestedProjectId = null;
             clearProjectNote();
@@ -429,7 +433,7 @@ $all_content_types = function_exists('cc_get_all_content_types') ? (array) cc_ge
             }
         });
 
-        $(document).on("change", "#project_id", function () {
+        $(document).on("change.ccTaskModal", "#project_id", function () {
             if (lastSuggestedProjectId && String($(this).val()) !== String(lastSuggestedProjectId)) {
                 clearProjectNote();
             }
@@ -654,7 +658,7 @@ $all_content_types = function_exists('cc_get_all_content_types') ? (array) cc_ge
         });
 
         // Click Date chip
-        $(document).on("click", ".cc-date-chip", function () {
+        $(document).on("click.ccTaskModal", ".cc-date-chip", function () {
             $(".cc-date-chip").removeClass("active");
             $(this).addClass("active");
 
@@ -745,7 +749,7 @@ $all_content_types = function_exists('cc_get_all_content_types') ? (array) cc_ge
         }
 
         // Click Content Card
-        $(document).on("click", ".cc-item-radio-card", function () {
+        $(document).on("click.ccTaskModal", ".cc-item-radio-card", function () {
             var $card = $(this);
             var itemId = parseInt($card.attr("data-id"), 10);
             var item = loadedItems[itemId];

@@ -51,7 +51,10 @@ foreach ($tasks as $task) {
         $toggle_sub_task_icon = "<span class='filter-sub-task-kanban-button clickable float-end ml5' title='" . app_lang("show_sub_tasks") . "' main-task-id= '#$task->id'><i data-feather='filter' class='icon-14'></i></span>";
     }
 
-    $disable_dragging = can_edit_this_task_status($task, $login_user, ($login_user->user_type == "client" ? $can_edit_tasks : null)) ? "" : "disable-dragging";
+    $done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
+    $is_already_done = ($done_status_id && (int) ($task->status_id ?? 0) === $done_status_id) || (($task->status_key_name ?? "") === "done");
+    $can_reopen_done = !$is_already_done || !function_exists('can_user_reopen_done_task') || can_user_reopen_done_task($task, isset($login_user) ? $login_user : null);
+    $disable_dragging = ($can_reopen_done && can_edit_this_task_status($task, $login_user, ($login_user->user_type == "client" ? $can_edit_tasks : null))) ? "" : "disable-dragging";
 
     //custom fields to show in kanban
     $kanban_custom_fields_data = "";
@@ -127,8 +130,10 @@ foreach ($tasks as $task) {
         }
     }
 
+    $can_mark_done = (!function_exists("can_user_mark_task_done") || can_user_mark_task_done($task, isset($login_user) ? $login_user : null)) ? "1" : "0";
+
     echo modal_anchor(get_uri("projects/task_view"), "<span class='avatar'>" .
             "<img src='" . get_avatar($task->assigned_to_avatar) . "'>" .
             "</span>" . $sub_task_icon . $task_id . $task->title . $running_timer_dot . $toggle_sub_task_icon . $batch_operation_checkbox . $task_points_html . "<div class='clearfix'>" . $start_date . $end_date . "</div>" . $project_name . $client_name . $kanban_custom_fields_data .
-            $task_labels . $task_checklist_status . $sub_task_status . "<div class='clearfix'></div>" . $parent_task, array("class" => "kanban-item d-block $disable_dragging $unread_comments_class", "data-status_id" => $task->status_id,  "data-id" => $task->id, "data-project_id" => $task->project_id, "data-sort" => $task->new_sort, "data-post-id" => $task->id, "title" => app_lang('task_info') . " #$task->id", "data-modal-lg" => "1"));
+            $task_labels . $task_checklist_status . $sub_task_status . "<div class='clearfix'></div>" . $parent_task, array("class" => "kanban-item d-block $disable_dragging $unread_comments_class", "data-status_id" => $task->status_id, "data-can-mark-done" => $can_mark_done, "data-id" => $task->id, "data-project_id" => $task->project_id, "data-sort" => $task->new_sort, "data-post-id" => $task->id, "title" => app_lang('task_info') . " #$task->id", "data-modal-lg" => "1"));
 }

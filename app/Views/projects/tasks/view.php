@@ -242,10 +242,18 @@ $task_link = anchor(get_uri("projects/task_view/$model_info->id"), '<i data-feat
                 data: {value: $(this).attr('data-value'), type: "sub_task"},
                 success: function (response) {
                     if (response.success) {
+                        if (response.timer_stopped_for_review && response.timer_stopped_message) {
+                            appAlert.info(response.timer_stopped_message, {duration: 6000});
+                        }
                         sub_task_status_checkbox.closest("div").html(response.data);
                         window.reloadKanban = true;
                         if (typeof window.refreshTaskPointsWidgets === "function") {
                             window.refreshTaskPointsWidgets();
+                        }
+                    } else {
+                        sub_task_status_checkbox.removeClass("inline-loader");
+                        if (response && response.message) {
+                            appAlert.error(response.message);
                         }
                     }
                 }

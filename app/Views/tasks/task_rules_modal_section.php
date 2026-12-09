@@ -7,7 +7,8 @@ $selected_rule_id = "";
 $selected_suggested_points = "";
 
 $selected_rule_title = "";
-if (isset($model_info) && is_object($model_info) && !empty($model_info->id) && task_rules_tables_exist()) {
+$is_multi_add = (isset($add_type) && $add_type === "multiple");
+if (!$is_multi_add && isset($model_info) && is_object($model_info) && !empty($model_info->id) && task_rules_tables_exist()) {
     try {
         $Task_meta_model = model("App\Models\Task_meta_model");
         $task_meta = $Task_meta_model->get_by_task_id($model_info->id);

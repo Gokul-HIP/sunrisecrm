@@ -73,6 +73,47 @@
                             ?>
                             <label for="can_edit_tasks"><?php echo app_lang("can_edit_tasks"); ?></label>
                         </div>
+                        <div id="can_mark_task_done_section" class="mt5 mb10">
+                            <label for="can_mark_task_done_no" class="mb5 d-block"><?php echo app_lang("can_mark_task_done"); ?></label>
+                            <div class="ml15">
+                                <div>
+                                    <?php
+                                    if (!isset($can_mark_task_done) || is_null($can_mark_task_done)) {
+                                        $can_mark_task_done = "";
+                                    }
+                                    echo form_radio(array(
+                                        "id" => "can_mark_task_done_no",
+                                        "name" => "can_mark_task_done",
+                                        "value" => "",
+                                        "class" => "form-check-input",
+                                            ), $can_mark_task_done, ($can_mark_task_done === "") ? true : false);
+                                    ?>
+                                    <label for="can_mark_task_done_no"><?php echo app_lang("no"); ?></label>
+                                </div>
+                                <div>
+                                    <?php
+                                    echo form_radio(array(
+                                        "id" => "can_mark_task_done_created_only",
+                                        "name" => "can_mark_task_done",
+                                        "value" => "created_only",
+                                        "class" => "form-check-input",
+                                            ), $can_mark_task_done, ($can_mark_task_done === "created_only") ? true : false);
+                                    ?>
+                                    <label for="can_mark_task_done_created_only"><?php echo app_lang("yes_tasks_i_created"); ?></label>
+                                </div>
+                                <div>
+                                    <?php
+                                    echo form_radio(array(
+                                        "id" => "can_mark_task_done_all",
+                                        "name" => "can_mark_task_done",
+                                        "value" => "all",
+                                        "class" => "form-check-input",
+                                            ), $can_mark_task_done, ($can_mark_task_done === "all") ? true : false);
+                                    ?>
+                                    <label for="can_mark_task_done_all"><?php echo app_lang("yes_all_tasks"); ?></label>
+                                </div>
+                            </div>
+                        </div>
                         <div id="can_update_task_status_section" class="mt5 mb10">
                             <label for="can_update_task_status_no" class="mb5 d-block"><?php echo app_lang("can_update_task_status"); ?></label>
                             <div class="ml15">
