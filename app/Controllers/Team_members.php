@@ -335,8 +335,8 @@ class Team_members extends Security_Controller {
         $row_data = array(
             $user_avatar,
             get_team_member_profile_link($data->id, $full_name),
-            $data->job_title,
             $data->department ? esc($data->department) : "-",
+            $data->job_title,
             $role_title ? esc($role_title) : "-",
             $show_cotact_info ? $data->email : "",
             $show_cotact_info && $data->phone ? $data->phone : "-"

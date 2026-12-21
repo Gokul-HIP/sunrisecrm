@@ -42,8 +42,8 @@
             columns: [
                 {title: '', "class": "w50 text-center all"},
                 {title: "<?php echo app_lang("name") ?>", "class": "w200 all"},
-                {title: "<?php echo app_lang("designation") ?>", "class": "w15p"},
                 {title: "<?php echo app_lang("department") ?>", "class": "w15p"},
+                {title: "<?php echo app_lang("designation") ?>", "class": "w15p"},
                 {title: "<?php echo app_lang("role") ?>", "class": "w15p"},
                 {visible: visibleContact, title: "<?php echo app_lang("email") ?>", "class": "w20p"},
                 {visible: visibleContact, title: "<?php echo app_lang("phone") ?>", "class": "w15p"}
