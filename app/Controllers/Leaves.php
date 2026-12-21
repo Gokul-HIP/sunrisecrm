@@ -27,6 +27,17 @@ class Leaves extends Security_Controller {
         }
     }
 
+    private function can_manage_leave_application($applicant_id) {
+        if ($this->access_type === "all") {
+            return true;
+        }
+
+        $allowed_members = array_map('intval', (array) $this->allowed_members);
+        $applicant_id = (int) $applicant_id;
+
+        return $applicant_id !== (int) $this->login_user->id && in_array($applicant_id, $allowed_members, true);
+    }
+
     function index($tab = "") {
         $this->check_module_availability("module_leave");
 
@@ -205,7 +216,7 @@ class Leaves extends Security_Controller {
 
         $result = array();
         foreach ($list_data as $data) {
-            $result[] = $this->_make_row($data);
+            $result[] = $this->_make_row($data, true);
         }
         echo json_encode(array("data" => $result));
     }
@@ -255,7 +266,7 @@ class Leaves extends Security_Controller {
     }
 
     // prepare a row of leave application list table
-    private function _make_row($data) {
+    private function _make_row($data, $include_selection = false) {
         $meta_info = $this->_prepare_leave_info($data);
         $option_icon = "info";
         if ($data->status === "pending") {
@@ -265,18 +276,13 @@ class Leaves extends Security_Controller {
         $actions = modal_anchor(get_uri("leaves/application_details"), "<i data-feather='$option_icon' class='icon-16'></i>", array("class" => "edit", "title" => app_lang('application_details'), "data-post-id" => $data->id));
 
         //checking the user permissiton to show/hide reject and approve button
-        $can_manage_application = false;
-        if ($this->access_type === "all") {
-            $can_manage_application = true;
-        } else if (array_search($data->applicant_id, $this->allowed_members) && $data->applicant_id !== $this->login_user->id) {
-            $can_manage_application = true;
-        }
+        $can_manage_application = $this->can_manage_leave_application($data->applicant_id);
 
         if ($this->can_delete_leave_application() && $can_manage_application) {
             $actions .= js_anchor("<i data-feather='x' class='icon-16'></i>", array('title' => app_lang('delete'), "class" => "delete", "data-id" => $data->id, "data-action-url" => get_uri("leaves/delete"), "data-action" => "delete-confirmation"));
         }
 
-        return array(
+        $row_data = array(
             get_team_member_profile_link($data->applicant_id, $meta_info->applicant_meta),
             $meta_info->leave_type_meta,
             $meta_info->date_meta,
@@ -284,6 +290,12 @@ class Leaves extends Security_Controller {
             $meta_info->status_meta,
             $actions
         );
+
+        if ($include_selection) {
+            array_unshift($row_data, "<input type='checkbox' class='form-check-input leave-application-select' value='" . (int) $data->id . "' aria-label='" . esc(app_lang('select_leave_application')) . "'>");
+        }
+
+        return $row_data;
     }
 
     // prepare a row of leave application list table
@@ -352,12 +364,7 @@ class Leaves extends Security_Controller {
 
 
         //checking the user permissiton to show/hide reject and approve button
-        $can_manage_application = false;
-        if ($this->access_type === "all") {
-            $can_manage_application = true;
-        } else if (array_search($info->applicant_id, $this->allowed_members) && $info->applicant_id !== $this->login_user->id) {
-            $can_manage_application = true;
-        }
+        $can_manage_application = $this->can_manage_leave_application($info->applicant_id);
         $view_data['show_approve_reject'] = $can_manage_application;
 
         //has permission to manage the appliation? or is it own application?
@@ -377,49 +384,146 @@ class Leaves extends Security_Controller {
             "status" => "required"
         ));
 
-        $applicaiton_id = $this->request->getPost('id');
+        $applicaiton_id = filter_var($this->request->getPost('id'), FILTER_VALIDATE_INT);
         $status = $this->request->getPost('status');
-        $now = get_current_utc_time();
-
-        $leave_data = array(
-            "checked_by" => $this->login_user->id,
-            "checked_at" => $now,
-            "status" => $status
-        );
-
-        //only allow to updte the status = accept or reject for admin or specefic user
-        //otherwise user can cancel only his/her own application
-        $applicatoin_info = $this->Leave_applications_model->get_one($applicaiton_id);
-
-        if ($status === "approved" || $status === "rejected") {
-            $this->access_only_allowed_members($applicatoin_info->applicant_id);
-        } else if ($status === "canceled" && $applicatoin_info->applicant_id != $this->login_user->id) {
-            //any user can't cancel other user's leave application
+        if ($applicaiton_id === false || $applicaiton_id < 1 || !in_array($status, array("approved", "rejected", "canceled"), true)) {
             app_redirect("forbidden");
         }
 
-        //user can update only the applications where status = pending
-        if ($applicatoin_info->status != "pending" || !($status === "approved" || $status === "rejected" || $status === "canceled")) {
-            app_redirect("forbidden");
-        }
-
-        $save_id = $this->Leave_applications_model->ci_save($leave_data, $applicaiton_id);
-        if ($save_id) {
-
-            $notification_options = array("leave_id" => $applicaiton_id, "to_user_id" => $applicatoin_info->applicant_id);
-
-            if ($status == "approved") {
-                log_notification("leave_approved", $notification_options);
-            } else if ($status == "rejected") {
-                log_notification("leave_rejected", $notification_options);
-            } else if ($status == "canceled") {
-                log_notification("leave_canceled", $notification_options);
+        $result = $this->_process_leave_status_update(array($applicaiton_id), $status);
+        if (!$result['success']) {
+            if (in_array($result['code'], array('forbidden', 'not_found', 'not_pending'), true)) {
+                app_redirect("forbidden");
             }
 
-            echo json_encode(array("success" => true, "data" => $this->_row_data($save_id), 'id' => $save_id, 'message' => app_lang('record_saved')));
-        } else {
-            echo json_encode(array("success" => false, 'message' => app_lang('error_occurred')));
+            echo json_encode(array("success" => false, 'message' => $result['message']));
+            return;
         }
+
+        echo json_encode(array("success" => true, "data" => $this->_row_data($applicaiton_id), 'id' => $applicaiton_id, 'message' => app_lang('record_saved')));
+    }
+
+    function bulk_update_status() {
+        $status = $this->request->getPost('status');
+        $ids = $this->_normalize_leave_application_ids($this->request->getPost('ids'));
+
+        if (!$ids || !in_array($status, array('approved', 'rejected'), true)) {
+            echo json_encode(array("success" => false, "message" => app_lang('invalid_leave_selection')));
+            return;
+        }
+
+        $result = $this->_process_leave_status_update($ids, $status);
+        if (!$result['success']) {
+            echo json_encode(array(
+                "success" => false,
+                "message" => $result['message'],
+                "failed_records" => $result['failed_records']
+            ));
+            return;
+        }
+
+        $message = str_replace(
+            array('{count}', '{status}'),
+            array(count($ids), strtolower(app_lang($status))),
+            app_lang('bulk_leave_status_updated')
+        );
+        echo json_encode(array("success" => true, "processed_count" => count($ids), "message" => $message));
+    }
+
+    private function _normalize_leave_application_ids($submitted_ids) {
+        if (!is_array($submitted_ids) || !$submitted_ids) {
+            return false;
+        }
+
+        $ids = array();
+        foreach ($submitted_ids as $submitted_id) {
+            if (!is_string($submitted_id) && !is_int($submitted_id)) {
+                return false;
+            }
+
+            $id = filter_var($submitted_id, FILTER_VALIDATE_INT);
+            if ($id === false || $id < 1) {
+                return false;
+            }
+
+            $ids[$id] = $id;
+        }
+
+        return array_values($ids);
+    }
+
+    private function _process_leave_status_update($ids, $status) {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        sort($ids, SORT_NUMERIC);
+        $db = \Config\Database::connect();
+
+        if (!$ids || !$db->transBegin()) {
+            return array("success" => false, "code" => "database_error", "message" => app_lang('error_occurred'), "failed_records" => array());
+        }
+
+        try {
+            $leave_applications_table = $db->prefixTable('leave_applications');
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $sql = "SELECT id, applicant_id, status FROM $leave_applications_table WHERE deleted=0 AND id IN ($placeholders) ORDER BY id FOR UPDATE";
+            $records = $db->query($sql, $ids)->getResult();
+
+            $records_by_id = array();
+            foreach ($records as $record) {
+                $records_by_id[(int) $record->id] = $record;
+            }
+
+            $failed_records = array();
+            foreach ($ids as $id) {
+                if (!isset($records_by_id[$id])) {
+                    $failed_records[] = array("id" => $id, "reason" => app_lang('leave_application_not_found'));
+                } else if ($records_by_id[$id]->status !== 'pending') {
+                    $failed_records[] = array("id" => $id, "reason" => app_lang('leave_application_not_pending'));
+                } else if (($status === 'approved' || $status === 'rejected') && !$this->can_manage_leave_application($records_by_id[$id]->applicant_id)) {
+                    $failed_records[] = array("id" => $id, "reason" => app_lang('forbidden'));
+                } else if ($status === 'canceled' && (int) $records_by_id[$id]->applicant_id !== (int) $this->login_user->id) {
+                    $failed_records[] = array("id" => $id, "reason" => app_lang('forbidden'));
+                }
+            }
+
+            if ($failed_records) {
+                $db->transRollback();
+                return array("success" => false, "code" => "validation_error", "message" => app_lang('bulk_leave_no_changes'), "failed_records" => $failed_records);
+            }
+
+            $now = get_current_utc_time();
+            foreach ($ids as $id) {
+                $leave_data = array(
+                    "checked_by" => $this->login_user->id,
+                    "checked_at" => $now,
+                    "status" => $status
+                );
+
+                if (!$this->Leave_applications_model->ci_save($leave_data, $id) || !$db->transStatus()) {
+                    $db->transRollback();
+                    return array("success" => false, "code" => "database_error", "message" => app_lang('error_occurred'), "failed_records" => array(array("id" => $id, "reason" => app_lang('error_occurred'))));
+                }
+            }
+
+            if (!$db->transStatus() || !$db->transCommit()) {
+                $db->transRollback();
+                return array("success" => false, "code" => "database_error", "message" => app_lang('error_occurred'), "failed_records" => array());
+            }
+        } catch (\Throwable $exception) {
+            $db->transRollback();
+            log_message('error', 'Leave status update failed: {message}', array('message' => $exception->getMessage()));
+            return array("success" => false, "code" => "database_error", "message" => app_lang('error_occurred'), "failed_records" => array());
+        }
+
+        $notification_event = array(
+            'approved' => 'leave_approved',
+            'rejected' => 'leave_rejected',
+            'canceled' => 'leave_canceled'
+        );
+        foreach ($records_by_id as $id => $record) {
+            log_notification($notification_event[$status], array("leave_id" => $id, "to_user_id" => $record->applicant_id));
+        }
+
+        return array("success" => true, "code" => "success", "message" => "", "failed_records" => array());
     }
 
     //    delete a leave application
