@@ -42,14 +42,16 @@
             columns: [
                 {title: '', "class": "w50 text-center all"},
                 {title: "<?php echo app_lang("name") ?>", "class": "w200 all"},
-                {title: "<?php echo app_lang("job_title") ?>", "class": "w15p"},
+                {title: "<?php echo app_lang("designation") ?>", "class": "w15p"},
+                {title: "<?php echo app_lang("department") ?>", "class": "w15p"},
+                {title: "<?php echo app_lang("role") ?>", "class": "w15p"},
                 {visible: visibleContact, title: "<?php echo app_lang("email") ?>", "class": "w20p"},
                 {visible: visibleContact, title: "<?php echo app_lang("phone") ?>", "class": "w15p"}
 <?php echo $custom_field_headers; ?>,
                 {visible: visibleDelete, title: '<i data-feather="menu" class="icon-16"></i>', "class": "text-center option w100"}
             ],
-            printColumns: combineCustomFieldsColumns([1, 2, 3, 4], '<?php echo $custom_field_headers; ?>'),
-            xlsColumns: combineCustomFieldsColumns([1, 2, 3, 4], '<?php echo $custom_field_headers; ?>')
+            printColumns: combineCustomFieldsColumns([1, 2, 3, 4, 5, 6], '<?php echo $custom_field_headers; ?>'),
+            xlsColumns: combineCustomFieldsColumns([1, 2, 3, 4, 5, 6], '<?php echo $custom_field_headers; ?>')
         });
 
         $('body').on('click', '.change-status-btn', function (e) {

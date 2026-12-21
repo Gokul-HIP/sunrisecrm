@@ -478,6 +478,7 @@ $lang["cc_show_special_day_banner_on_dashboard"] = "Show special day banner on t
 $lang["cc_show_my_cards"] = "Show my cards";
 
 $lang["department"] = "Department";
+$lang["designation"] = "Designation";
 $lang["sub_department"] = "Sub-department";
 $lang["task_points_rules"] = "Task points rules";
 $lang["task_points_rule"] = "Task points rule";

@@ -325,11 +325,19 @@ class Team_members extends Security_Controller {
 
         //check contact info view permissions
         $show_cotact_info = $this->can_view_team_members_contact_info();
+        $role_title = $data->role_title;
+        if ($data->is_admin) {
+            $role_title = app_lang("admin");
+        } else if (!$data->role_id) {
+            $role_title = app_lang("team_member");
+        }
 
         $row_data = array(
             $user_avatar,
             get_team_member_profile_link($data->id, $full_name),
             $data->job_title,
+            $data->department ? esc($data->department) : "-",
+            $role_title ? esc($role_title) : "-",
             $show_cotact_info ? $data->email : "",
             $show_cotact_info && $data->phone ? $data->phone : "-"
         );
@@ -593,7 +601,8 @@ class Team_members extends Security_Controller {
         }
 
         $this->validate_submitted_data(array(
-            "user_id" => "required|numeric"
+            "user_id" => "required|numeric",
+            "department" => "permit_empty|max_length[100]"
         ));
 
         $user_id = $this->request->getPost('user_id');
@@ -602,7 +611,8 @@ class Team_members extends Security_Controller {
             "user_id" => $user_id,
             "salary" => unformat_currency($this->request->getPost('salary')),
             "salary_term" => $this->request->getPost('salary_term'),
-            "date_of_hire" => $this->request->getPost('date_of_hire')
+            "date_of_hire" => $this->request->getPost('date_of_hire'),
+            "department" => trim((string) $this->request->getPost('department')) ?: null
         );
 
         //we'll save the job title in users table

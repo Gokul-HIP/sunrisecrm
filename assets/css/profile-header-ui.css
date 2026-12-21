@@ -9,7 +9,7 @@
 
 .profile-header-ui {
     color: #fff;
-    padding: 22px 26px;
+    padding: 28px 26px;
     font-family: "Open Sans", sans-serif;
 }
 
@@ -120,7 +120,7 @@
 }
 
 .profile-header-ui #profile-member-name {
-    margin: 0 0 4px;
+    margin: 0 0 7px;
     font-size: 17px;
     font-weight: 600;
     line-height: 1.25;
@@ -139,7 +139,7 @@
 
 .profile-header-ui #profile-image-section > .pl15 > p {
     margin: 0 !important;
-    padding: 2px 0 !important;
+    padding: 3px 0 !important;
     font-size: 12.5px;
     line-height: 1.35;
     display: flex;
@@ -440,7 +440,7 @@
 
 @container profile-header (max-width: 640px) {
     .profile-header-ui {
-        padding: 18px;
+        padding: 22px 18px;
     }
 
     .profile-header-ui .profile-header-grid,

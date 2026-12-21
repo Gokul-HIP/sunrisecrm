@@ -41,6 +41,23 @@
             </div>
             <div class="form-group">
                 <div class="row">
+                    <label for="department" class=" col-md-2"><?php echo app_lang('department'); ?></label>
+                    <div class="col-md-10">
+                        <?php
+                        echo form_input(array(
+                            "id" => "department",
+                            "name" => "department",
+                            "value" => $job_info->department,
+                            "class" => "form-control",
+                            "maxlength" => 100,
+                            "placeholder" => app_lang('department')
+                        ));
+                        ?>
+                    </div>
+                </div>
+            </div>
+            <div class="form-group">
+                <div class="row">
                     <label for="salary_term" class=" col-md-2"><?php echo app_lang('salary_term'); ?></label>
                     <div class="col-md-10">
                         <?php

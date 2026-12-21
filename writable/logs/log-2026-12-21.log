@@ -1,0 +1,20 @@
+ERROR - 2026-12-21 02:47:37 --> mysqli_sql_exception: Unknown column 'rise_team_member_job_info.department' in 'SELECT' in \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php:295
+Stack trace:
+#0 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\MySQLi\Connection.php(295): mysqli->query('SELECT SQL_CALC...', 0)
+#1 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(691): CodeIgniter\Database\MySQLi\Connection->execute('SELECT SQL_CALC...')
+#2 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Database\BaseConnection.php(605): CodeIgniter\Database\BaseConnection->simpleQuery('SELECT SQL_CALC...')
+#3 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Models\Users_model.php(237): CodeIgniter\Database\BaseConnection->query('SELECT SQL_CALC...')
+#4 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\app\Controllers\Team_members.php(299): App\Models\Users_model->get_details(Array)
+#5 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\CodeIgniter.php(934): App\Controllers\Team_members->list_data()
+#6 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\CodeIgniter.php(499): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\Team_members))
+#7 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\CodeIgniter.php(368): CodeIgniter\CodeIgniter->handleRequest(NULL, Object(Config\Cache), false)
+#8 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\index.php(80): CodeIgniter\CodeIgniter->run()
+#9 \\WSL.LOCALHOST\UBUNTU\home\gokul\projects\crm_sunrise\system\Commands\Server\rewrite.php(47): require_once('\\\\WSL.LOCALHOST...')
+#10 {main}
+CRITICAL - 2026-12-21 02:47:37 --> Call to a member function getResult() on false
+in APPPATH\Controllers\Team_members.php on line 299.
+ 1 SYSTEMPATH\CodeIgniter.php(934): App\Controllers\Team_members->list_data()
+ 2 SYSTEMPATH\CodeIgniter.php(499): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\Team_members))
+ 3 SYSTEMPATH\CodeIgniter.php(368): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
+ 4 FCPATH\index.php(80): CodeIgniter\CodeIgniter->run()
+ 5 SYSTEMPATH\Commands\Server\rewrite.php(47): require_once('FCPATH\\index.php')
