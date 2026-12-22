@@ -5916,12 +5916,12 @@ class Projects extends Security_Controller {
 
         $result_data = array();
         foreach ($list_data as $data) {
-            $result_data[] = $this->_make_task_row($data, $custom_fields);
+            $result_data[] = $this->_make_task_row($data, $custom_fields, !$is_widget);
         }
 
         $this->_attach_task_point_summary($result, $options);
         if (get_array_value($all_options, "export_all")) {
-            $result_data = array_merge($result_data, $this->_task_export_point_summary_rows($options, $result, $custom_fields));
+            $result_data = array_merge($result_data, $this->_task_export_point_summary_rows($options, $result, $custom_fields, !$is_widget));
         }
         $result["data"] = $result_data;
 
@@ -6008,20 +6008,21 @@ class Projects extends Security_Controller {
         $result["previous_month_gained_points_title"] = app_lang("previous_month_gained_points") . " (" . date("F Y", strtotime(sprintf("%04d-%02d-01", $previous_year, $previous_month_number))) . ")";
     }
 
-    private function _task_export_point_summary_rows($options, $result, $custom_fields = array()) {
+    private function _task_export_point_summary_rows($options, $result, $custom_fields = array(), $include_status_export_columns = false) {
         $custom_count = is_array($custom_fields) ? count($custom_fields) : 0;
-        $column_count = 16 + $custom_count; // 0-14 data + options
+        $column_count = 16 + $custom_count + ($include_status_export_columns ? 2 : 0); // 0-14 data + options
+        $gained_points_column = $include_status_export_columns ? 16 : 14;
 
         $blank_row = function () use ($column_count) {
             return array_fill(0, $column_count, "");
         };
 
-        $make_row = function ($label, $points_value = "", $gained_value = "") use ($blank_row) {
+        $make_row = function ($label, $points_value = "", $gained_value = "") use ($blank_row, $gained_points_column) {
             $row = $blank_row();
             $row[1] = "";
             $row[2] = $label;
             $row[3] = $points_value;
-            $row[14] = $gained_value;
+            $row[$gained_points_column] = $gained_value;
             return $row;
         };
 
@@ -6119,7 +6120,7 @@ class Projects extends Security_Controller {
 
     /* prepare a row of task list table */
 
-    private function _make_task_row($data, $custom_fields) {
+    private function _make_task_row($data, $custom_fields, $include_status_export_columns = false) {
         $unread_comments_class = "";
         $icon = "";
         if (isset($data->unread) && $data->unread && $data->unread != "0") {
@@ -6292,10 +6293,17 @@ class Projects extends Security_Controller {
             $project_title,
             $assigned_to,
             $collaborators,
-            $status,
-            $created_at,
-            $gained_points_value
+            $status
         );
+
+        if ($include_status_export_columns) {
+            $status_export_values = $this->_get_task_status_export_values($data);
+            $row_data[] = $status_export_values["status"];
+            $row_data[] = $status_export_values["status_updated_time"];
+        }
+
+        $row_data[] = $created_at;
+        $row_data[] = $gained_points_value;
 
         foreach ($custom_fields as $field) {
             $cf_id = "cfv_" . $field->id;
@@ -6305,6 +6313,19 @@ class Projects extends Security_Controller {
         $row_data[] = $options;
 
         return $row_data;
+    }
+
+    private function _get_task_status_export_values($data, $now_utc = null) {
+        $status = !empty($data->status_key_name) ? app_lang($data->status_key_name) : $data->status_title;
+        $changed_at = isset($data->status_changed_at) ? $data->status_changed_at : null;
+        $formatted = function_exists("format_task_status_changed_at")
+            ? format_task_status_changed_at($changed_at, $now_utc)
+            : array("label" => "");
+
+        return array(
+            "status" => $status,
+            "status_updated_time" => $formatted["label"]
+        );
     }
 
     private function _get_collaborators($collaborator_list, $clickable = true) {

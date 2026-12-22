@@ -108,7 +108,7 @@ foreach ($task_statuses as $status) {
             }
             try {
                 var table = $("#task-table").DataTable();
-                [3, 5, 7, 9, 10, 11, 12, 13].forEach(function (colIndex) {
+                [3, 5, 7, 9, 10, 11, 12, 15].forEach(function (colIndex) {
                     if (!table.column(colIndex).visible()) {
                         table.column(colIndex).visible(true, false);
                     }
@@ -172,13 +172,15 @@ foreach ($task_statuses as $status) {
                 {title: '<?php echo app_lang("assigned_to") ?>', "class": "c-assignee", className: "c-assignee", visible: showOption, order_by: "assigned_to"},
                 {title: '<?php echo app_lang("collaborators") ?>', "class": "c-collab", className: "c-collab", visible: showOption},
                 {title: '<?php echo app_lang("status") ?>', "class": "c-status", className: "c-status", visible: showOption, order_by: "status"},
+                {title: '<?php echo app_lang("status") ?>', visible: false, searchable: false},
+                {title: 'Status Updated Time', visible: false, searchable: false},
                 {title: '<?php echo app_lang("created_at") ?>', "class": "c-created", className: "c-created", visible: showOption, order_by: "created_date"},
                 {title: '<?php echo app_lang("gained_points") ?>', visible: false, searchable: false}
 <?php echo $custom_field_headers; ?>,
                 {title: '<i data-feather="menu" class="icon-16"></i>', visible: optionVisibility, "class": "c-actions text-center option " + optionColumnClass, className: "c-actions text-center option " + optionColumnClass}
             ],
-            printColumns: combineCustomFieldsColumns([1, 2, 3, 5, 7, 9, 10, 11, 12, 13, 14], '<?php echo $custom_field_headers; ?>'),
-            xlsColumns: combineCustomFieldsColumns([1, 2, 3, 5, 7, 9, 10, 11, 12, 13, 14], '<?php echo $custom_field_headers; ?>'),
+            printColumns: combineCustomFieldsColumns([1, 2, 3, 5, 7, 9, 10, 11, 13, 14, 15, 16], '<?php echo $custom_field_headers; ?>'),
+            xlsColumns: combineCustomFieldsColumns([1, 2, 3, 5, 7, 9, 10, 11, 13, 14, 15, 16], '<?php echo $custom_field_headers; ?>'),
             rowCallback: function (nRow, aData, iDisplayIndex, iDisplayIndexFull) {
                 $('td:eq(0)', nRow).attr("style", "border-left:5px solid " + aData[0] + " !important;");
 
