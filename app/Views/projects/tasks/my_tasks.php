@@ -131,6 +131,7 @@ foreach ($task_statuses as $status) {
             source: '<?php echo_uri("projects/my_tasks_list_data") ?>',
             serverSide: true,
             order: [[1, "desc"]],
+            lengthMenu: [[10, 25, 50, 100, 200], [10, 25, 50, 100, "<?php echo app_lang('all'); ?>"]],
             responsive: false, //hide responsive (+) icon
             stateSave: false, // don't restore hidden columns from an old mobile/eye-off session
             filterDropdown: [
@@ -175,12 +176,23 @@ foreach ($task_statuses as $status) {
                 {title: '<?php echo app_lang("status") ?>', visible: false, searchable: false},
                 {title: 'Status Updated Time', visible: false, searchable: false},
                 {title: '<?php echo app_lang("created_at") ?>', "class": "c-created", className: "c-created", visible: showOption, order_by: "created_date"},
-                {title: '<?php echo app_lang("gained_points") ?>', visible: false, searchable: false}
+                {title: '<?php echo app_lang("gained_points") ?>', visible: false, searchable: false},
+                {title: '<?php echo app_lang("gained_score") ?>', visible: false, searchable: false}
 <?php echo $custom_field_headers; ?>,
                 {title: '<i data-feather="menu" class="icon-16"></i>', visible: optionVisibility, "class": "c-actions text-center option " + optionColumnClass, className: "c-actions text-center option " + optionColumnClass}
             ],
-            printColumns: combineCustomFieldsColumns([1, 2, 3, 5, 7, 9, 10, 11, 13, 14, 15, 16], '<?php echo $custom_field_headers; ?>'),
-            xlsColumns: combineCustomFieldsColumns([1, 2, 3, 5, 7, 9, 10, 11, 13, 14, 15, 16], '<?php echo $custom_field_headers; ?>'),
+            printColumns: (function () {
+                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 9, 10, 11, 13, 14, 15, 16, 17], '<?php echo $custom_field_headers; ?>');
+                var idx = cols.indexOf(17);
+                if (idx > -1) { cols.splice(idx, 1); cols.splice(3, 0, 17); }
+                return cols;
+            })(),
+            xlsColumns: (function () {
+                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 9, 10, 11, 13, 14, 15, 16, 17], '<?php echo $custom_field_headers; ?>');
+                var idx = cols.indexOf(17);
+                if (idx > -1) { cols.splice(idx, 1); cols.splice(3, 0, 17); }
+                return cols;
+            })(),
             rowCallback: function (nRow, aData, iDisplayIndex, iDisplayIndexFull) {
                 $('td:eq(0)', nRow).attr("style", "border-left:5px solid " + aData[0] + " !important;");
 

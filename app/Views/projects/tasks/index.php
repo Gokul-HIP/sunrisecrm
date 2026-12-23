@@ -71,6 +71,7 @@ foreach ($task_statuses as $status) {
     source: '<?php echo_uri("projects/tasks_list_data/" . $project_id) ?>',
             serverSide: true,
             order: [[1, "desc"]],
+            lengthMenu: [[10, 25, 50, 100, 200], [10, 25, 50, 100, "<?php echo app_lang('all'); ?>"]],
             filterDropdown: [
 <?php if ($show_milestone_info) { ?>
                 {name: "milestone_id", class: "w150", options: <?php echo $milestone_dropdown; ?>},
@@ -102,12 +103,23 @@ foreach ($task_statuses as $status) {
             {visible: false, searchable: false},
             {title: '<?php echo app_lang("status") ?>', visible: showResponsiveOption, order_by: "status"},
             {title: '<?php echo app_lang("created_at") ?>', visible: showResponsiveOption, order_by: "created_date"},
-            {title: '<?php echo app_lang("gained_points") ?>', visible: false, searchable: false}
+            {title: '<?php echo app_lang("gained_points") ?>', visible: false, searchable: false},
+            {title: '<?php echo app_lang("gained_score") ?>', visible: false, searchable: false}
 <?php echo $custom_field_headers; ?>,
             {title: '<i data-feather="menu" class="icon-16"></i>', visible: optionVisibility, "class": "text-center option " + optionColumnClass}
             ],
-            printColumns: combineCustomFieldsColumns([1, 2, 3, 5, 7, 8, 13, 14], '<?php echo $custom_field_headers; ?>'),
-            xlsColumns: combineCustomFieldsColumns([1, 2, 3, 5, 7, 8, 13, 14], '<?php echo $custom_field_headers; ?>'),
+            printColumns: (function () {
+                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 8, 13, 14, 15], '<?php echo $custom_field_headers; ?>');
+                var idx = cols.indexOf(15);
+                if (idx > -1) { cols.splice(idx, 1); cols.splice(3, 0, 15); }
+                return cols;
+            })(),
+            xlsColumns: (function () {
+                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 8, 13, 14, 15], '<?php echo $custom_field_headers; ?>');
+                var idx = cols.indexOf(15);
+                if (idx > -1) { cols.splice(idx, 1); cols.splice(3, 0, 15); }
+                return cols;
+            })(),
             rowCallback: function (nRow, aData, iDisplayIndex, iDisplayIndexFull) {
             $('td:eq(0)', nRow).attr("style", "border-left:5px solid " + aData[0] + " !important;");
             //add activated sub task filter class
@@ -124,6 +136,7 @@ foreach ($task_statuses as $status) {
     source: '<?php echo_uri("projects/tasks_list_data/" . $project_id) ?>',
             serverSide: true,
             order: [[1, "desc"]],
+            lengthMenu: [[10, 25, 50, 100, 200], [10, 25, 50, 100, "<?php echo app_lang('all'); ?>"]],
             responsive: false, //hide responsive (+) icon
             filterDropdown: [
             {name: "milestone_id", class: "w150", options: <?php echo $milestone_dropdown; ?>},
@@ -163,12 +176,23 @@ foreach ($task_statuses as $status) {
             {title: '<?php echo app_lang("collaborators") ?>', visible: showResponsiveOption},
             {title: '<?php echo app_lang("status") ?>', visible: showResponsiveOption, order_by: "status"},
             {title: '<?php echo app_lang("created_at") ?>', visible: showResponsiveOption, order_by: "created_date"},
-            {title: '<?php echo app_lang("gained_points") ?>', visible: false, searchable: false}
+            {title: '<?php echo app_lang("gained_points") ?>', visible: false, searchable: false},
+            {title: '<?php echo app_lang("gained_score") ?>', visible: false, searchable: false}
 <?php echo $custom_field_headers; ?>,
             {title: '<i data-feather="menu" class="icon-16"></i>', visible: optionVisibility, "class": "text-center option " + optionColumnClass}
             ],
-            printColumns: combineCustomFieldsColumns([1, 2, 3, 5, 7, 8, 10, 11, 13, 14], '<?php echo $custom_field_headers; ?>'),
-            xlsColumns: combineCustomFieldsColumns([1, 2, 3, 5, 7, 9, 10, 11, 13, 14], '<?php echo $custom_field_headers; ?>'),
+            printColumns: (function () {
+                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 8, 10, 11, 13, 14, 15], '<?php echo $custom_field_headers; ?>');
+                var idx = cols.indexOf(15);
+                if (idx > -1) { cols.splice(idx, 1); cols.splice(3, 0, 15); }
+                return cols;
+            })(),
+            xlsColumns: (function () {
+                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 9, 10, 11, 13, 14, 15], '<?php echo $custom_field_headers; ?>');
+                var idx = cols.indexOf(15);
+                if (idx > -1) { cols.splice(idx, 1); cols.splice(3, 0, 15); }
+                return cols;
+            })(),
             rowCallback: function (nRow, aData, iDisplayIndex, iDisplayIndexFull) {
             $('td:eq(0)', nRow).attr("style", "border-left:5px solid " + aData[0] + " !important;");
             //add activated sub task filter class

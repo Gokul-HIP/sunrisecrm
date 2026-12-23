@@ -27800,6 +27800,7 @@ var $appFilterXhrRequest = 'new';
             order: [[0, "asc"]], //default sort value
             hideTools: false, //show/hide tools section
             displayLength: displayLength, //default rows per page
+            lengthMenu: null, // optional DataTables aLengthMenu override
             dateRangeType: "", // type: daily, weekly, monthly, yearly. output params: start_date and end_date
             checkBoxes: [], // [{text: "Caption", name: "status", value: "in_progress", isChecked: true}] 
             multiSelect: [], // [{text: "Caption", name: "status", options:[{text: "Caption", value: "in_progress", isChecked: true}]}] 
@@ -28081,7 +28082,7 @@ var $appFilterXhrRequest = 'new';
             serverSide: settings.serverSide,
             searchDelay: settings.serverSide ? 500 : null,
             iDisplayLength: settings.displayLength,
-            aLengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, AppLanugage.all]],
+            aLengthMenu: settings.lengthMenu || [[10, 25, 50, 100, -1], [10, 25, 50, 100, AppLanugage.all]],
             bAutoWidth: false,
             bSortClasses: false,
             order: settings.order,
@@ -28092,6 +28093,9 @@ var $appFilterXhrRequest = 'new';
                 //if the stateSave is true, we'll remove the search value after next reload. 
                 if (oData && oData.search) {
                     oData.search.search = "";
+                }
+                if (settings.lengthMenu && oData && oData.length === -1 && settings.lengthMenu[0]) {
+                    oData.length = settings.lengthMenu[0][settings.lengthMenu[0].length - 1];
                 }
 
             },

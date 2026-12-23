@@ -802,6 +802,22 @@ if (!function_exists('get_task_gained_points_value')) {
 
 }
 
+if (!function_exists('get_task_gained_score_value')) {
+
+    /**
+     * Plain numeric points the user will earn (or earned) for a task, without arrows, percentages, or badges.
+     */
+    function get_task_gained_score_value($task, $for_user_id = 0) {
+        if (!$task) {
+            return 0;
+        }
+
+        $display = get_task_point_display($task, $for_user_id);
+        return isset($display["earned_points"]) ? (float) $display["earned_points"] : 0;
+    }
+
+}
+
 if (!function_exists('get_task_point_display')) {
 
     function get_task_point_display($task, $for_user_id = 0) {

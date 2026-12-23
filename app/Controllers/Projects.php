@@ -5739,6 +5739,7 @@ class Projects extends Security_Controller {
         );
 
         $all_options = append_server_side_filtering_commmon_params($options);
+        $this->_apply_task_list_all_limit($all_options);
 
         $result = $this->Tasks_model->get_details($all_options);
 
@@ -5846,38 +5847,8 @@ class Projects extends Security_Controller {
             $options["project_member_id"] = $this->login_user->id; //don't show all tasks to non-admin users
         }
 
-        if (get_setting("task_review_workflow_enabled")) {
-            $options["exclude_review_tasks_for_assignee"] = true;
-            $changes_status_id = function_exists('get_changes_task_status_id') ? (int) get_changes_task_status_id() : 0;
-            $in_review_status_id = function_exists('get_in_review_task_status_id') ? (int) get_in_review_task_status_id() : 0;
-            $done_status_id = function_exists('get_done_task_status_id') ? (int) get_done_task_status_id() : 0;
-            if ($status) {
-                $status_arr = array_filter(explode(",", $status));
-                $has_active = false;
-                foreach ($status_arr as $sid) {
-                    if ((int)$sid !== $done_status_id) {
-                        $has_active = true;
-                        break;
-                    }
-                }
-                if ($has_active) {
-                    $changed_arr = false;
-                    if ($changes_status_id && !in_array($changes_status_id, $status_arr)) {
-                        $status_arr[] = $changes_status_id;
-                        $changed_arr = true;
-                    }
-                    if ($in_review_status_id && !in_array($in_review_status_id, $status_arr)) {
-                        $status_arr[] = $in_review_status_id;
-                        $changed_arr = true;
-                    }
-                    if ($changed_arr) {
-                        $options["status_ids"] = implode(",", $status_arr);
-                    }
-                }
-            }
-        }
-
         $all_options = append_server_side_filtering_commmon_params($options);
+        $this->_apply_task_list_all_limit($all_options);
 
         $result = $this->Tasks_model->get_details($all_options);
 
@@ -6008,9 +5979,24 @@ class Projects extends Security_Controller {
         $result["previous_month_gained_points_title"] = app_lang("previous_month_gained_points") . " (" . date("F Y", strtotime(sprintf("%04d-%02d-01", $previous_year, $previous_month_number))) . ")";
     }
 
+    /**
+     * When the UI length selector is set to "All" (-1), cap per-page server load at 200 rows.
+     */
+    private function _apply_task_list_all_limit(&$all_options) {
+        if (get_array_value($all_options, "server_side") && !get_array_value($all_options, "export_all")) {
+            $requested_limit = $this->request->getPost("limit");
+            if ($requested_limit === null || $requested_limit === "") {
+                $requested_limit = $this->request->getPost("length");
+            }
+            if ((string) $requested_limit === "-1") {
+                $all_options["limit"] = 200;
+            }
+        }
+    }
+
     private function _task_export_point_summary_rows($options, $result, $custom_fields = array(), $include_status_export_columns = false) {
         $custom_count = is_array($custom_fields) ? count($custom_fields) : 0;
-        $column_count = 16 + $custom_count + ($include_status_export_columns ? 2 : 0); // 0-14 data + options
+        $column_count = 17 + $custom_count + ($include_status_export_columns ? 2 : 0); // 0-15 data + gained_score + options
         $gained_points_column = $include_status_export_columns ? 16 : 14;
 
         $blank_row = function () use ($column_count) {
@@ -6271,6 +6257,7 @@ class Projects extends Security_Controller {
             . "</div>";
 
         $gained_points_value = format_task_point_value(get_task_gained_points_value($data));
+        $gained_score_value = format_task_point_value(get_task_gained_score_value($data));
 
         $options = "";
         if ($this->can_edit_tasks_in_project($data->project_id)) {
@@ -6304,6 +6291,7 @@ class Projects extends Security_Controller {
 
         $row_data[] = $created_at;
         $row_data[] = $gained_points_value;
+        $row_data[] = $gained_score_value;
 
         foreach ($custom_fields as $field) {
             $cf_id = "cfv_" . $field->id;

@@ -574,7 +574,7 @@ class Tasks_model extends Crud_model {
             }
 
             if (!$status_ids_where) {
-                $in_review_cond = get_setting("task_review_workflow_enabled") 
+                $in_review_cond = $exclude_review_tasks_for_assignee
                     ? "((agg_rows.status_key_name IN ('in_review', 'review') OR LOWER(agg_rows.status_title) IN ('in review', 'review')) AND agg_rows.submitted_for_review_at IS NULL)"
                     : "(agg_rows.status_key_name IN ('in_review', 'review') OR LOWER(agg_rows.status_title) IN ('in review', 'review'))";
 
@@ -660,7 +660,7 @@ class Tasks_model extends Crud_model {
             if ($status_ids_where) {
                 $status_from = str_replace($status_ids_where, "", $status_from);
             }
-            $status_in_review_cond = get_setting("task_review_workflow_enabled")
+            $status_in_review_cond = $exclude_review_tasks_for_assignee
                 ? "((status_rows.status_key_name IN ('in_review', 'review') OR LOWER(status_rows.status_title) IN ('in review', 'review')) AND status_rows.submitted_for_review_at IS NULL)"
                 : "(status_rows.status_key_name IN ('in_review', 'review') OR LOWER(status_rows.status_title) IN ('in review', 'review'))";
 
@@ -911,12 +911,13 @@ class Tasks_model extends Crud_model {
         }
 
         $tasks_table = $this->db->prefixTable('tasks');
-        $ids_list = implode(",", $task_ids);
-        $counts_result = $this->db->query("SELECT parent_task_id, COUNT(*) AS sub_task_count FROM $tasks_table WHERE deleted=0 AND parent_task_id IN ($ids_list) GROUP BY parent_task_id")->getResult();
-
         $counts_map = array();
-        foreach ($counts_result as $row) {
-            $counts_map[(int) $row->parent_task_id] = (int) $row->sub_task_count;
+        foreach (array_chunk($task_ids, 1000) as $chunk) {
+            $ids_list = implode(",", $chunk);
+            $counts_result = $this->db->query("SELECT parent_task_id, COUNT(*) AS sub_task_count FROM $tasks_table WHERE deleted=0 AND parent_task_id IN ($ids_list) GROUP BY parent_task_id")->getResult();
+            foreach ($counts_result as $row) {
+                $counts_map[(int) $row->parent_task_id] = (int) $row->sub_task_count;
+            }
         }
 
         foreach ($tasks as $task) {
@@ -953,12 +954,13 @@ class Tasks_model extends Crud_model {
         }
 
         $notifications_table = $this->db->prefixTable('notifications');
-        $ids_list = implode(",", $task_ids);
-        $unread_result = $this->db->query("SELECT DISTINCT task_id FROM $notifications_table WHERE task_id IN ($ids_list) AND deleted=0 AND event='project_task_commented' AND !FIND_IN_SET('$user_id', read_by) AND user_id != $user_id")->getResult();
-
         $unread_map = array();
-        foreach ($unread_result as $row) {
-            $unread_map[(int) $row->task_id] = $row->task_id;
+        foreach (array_chunk($task_ids, 1000) as $chunk) {
+            $ids_list = implode(",", $chunk);
+            $unread_result = $this->db->query("SELECT DISTINCT task_id FROM $notifications_table WHERE task_id IN ($ids_list) AND deleted=0 AND event='project_task_commented' AND !FIND_IN_SET('$user_id', read_by) AND user_id != $user_id")->getResult();
+            foreach ($unread_result as $row) {
+                $unread_map[(int) $row->task_id] = $row->task_id;
+            }
         }
 
         foreach ($tasks as $task) {
