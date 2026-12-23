@@ -51,9 +51,13 @@ if (isset($comment_id)) {
         var replyDropzone = [];
 
 
-        var uploadUrl = "<?php echo get_uri("projects/upload_file"); ?>";
-        var validationUrl = "<?php echo get_uri("projects/validate_project_file"); ?>";
-        replyDropzone["<?php echo $parent_id; ?>"] = attachDropzoneWithForm("#<?php echo "reply-dropzone-" . $parent_id; ?>", uploadUrl, validationUrl);
+        var uploadUrl = "<?php echo get_uri("projects/upload_file?context=task_comment"); ?>";
+        var validationUrl = "<?php echo get_uri("projects/validate_project_file?context=task_comment"); ?>";
+        replyDropzone["<?php echo $parent_id; ?>"] = attachDropzoneWithForm("#<?php echo "reply-dropzone-" . $parent_id; ?>", uploadUrl, validationUrl, {
+            chunking: true,
+            maxFileSizeByExtension: {mp4: 20 * 1024 * 1024},
+            defaultMaxFileSize: 10 * 1024 * 1024
+        });
 
 
 

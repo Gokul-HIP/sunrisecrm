@@ -994,6 +994,20 @@ if (!function_exists('send_push_notifications')) {
                         $message = $names;
                     }
                 }
+            } else if ($event === "project_task_commented" && $notification_id) {
+                $n_info = $ci->Notifications_model->get_email_notification($notification_id);
+                $comment_plain = "";
+                if ($n_info && !empty($n_info->project_comment_title)) {
+                    $raw_c = convert_mentions(convert_comment_link($n_info->project_comment_title, false), false);
+                    $comment_plain = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($raw_c), ENT_QUOTES, "UTF-8")));
+                }
+                if ($comment_plain !== "") {
+                    if (mb_strlen($comment_plain) > 180) {
+                        $comment_plain = mb_substr($comment_plain, 0, 177) . "...";
+                    }
+                    $task_prefix = ($n_info && !empty($n_info->task_title)) ? trim($n_info->task_title) . ": " : "";
+                    $message = $task_prefix . $comment_plain;
+                }
             } else if ($notification_id) {
                 $to_user_name = $ci->Notifications_model->get_to_user_name($notification_id);
                 if ($to_user_name) {

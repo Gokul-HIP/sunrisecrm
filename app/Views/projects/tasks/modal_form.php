@@ -459,10 +459,14 @@
     $(document).ready(function () {
 
 <?php if (!$model_info->id || $add_type == "multiple") { ?>
-            var uploadUrl = "<?php echo get_uri('projects/upload_file'); ?>";
-            var validationUri = "<?php echo get_uri('projects/validate_project_file'); ?>";
+            var uploadUrl = "<?php echo get_uri('projects/upload_file?context=task_comment'); ?>";
+            var validationUri = "<?php echo get_uri('projects/validate_project_file?context=task_comment'); ?>";
 
-            var dropzone = attachDropzoneWithForm("#tasks-dropzone", uploadUrl, validationUri);
+            var dropzone = attachDropzoneWithForm("#tasks-dropzone", uploadUrl, validationUri, {
+                chunking: true,
+                maxFileSizeByExtension: {mp4: 20 * 1024 * 1024},
+                defaultMaxFileSize: 10 * 1024 * 1024
+            });
 <?php } ?>
         //send data to show the task after save
         window.showAddNewModal = false;

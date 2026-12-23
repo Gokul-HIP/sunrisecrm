@@ -583,11 +583,40 @@ class Notifications_model extends Crud_model {
                 }
             }
             $this->_limit_notification_recipients_to_users($web_notify_to, $email_notify_to, $to_user_id, $recipient_ids, $user_id);
+        } else if ($task_id && $event === "project_task_commented") {
+            // Notify assignee, collaborators, assigner, and any mentioned members (excluding actor)
+            $recipient_ids = array();
+            if ($task_info && $task_info->assigned_to) {
+                $recipient_ids[] = (int) $task_info->assigned_to;
+            }
+            if ($task_info && $task_info->collaborators) {
+                foreach (explode(",", $task_info->collaborators) as $collaborator_id) {
+                    $collaborator_id = (int) trim($collaborator_id);
+                    if ($collaborator_id) {
+                        $recipient_ids[] = $collaborator_id;
+                    }
+                }
+            }
+            $assigner_id = (int) $this->_get_task_assigner_id($task_id);
+            if ($assigner_id) {
+                $recipient_ids[] = $assigner_id;
+            }
+            if ($project_comment_id && function_exists('get_members_from_mention')) {
+                $comment_obj = $this->Project_comments_model->get_one($project_comment_id);
+                if ($comment_obj && $comment_obj->description) {
+                    foreach ((array) get_members_from_mention($comment_obj->description) as $mentioned_id) {
+                        $mentioned_id = (int) $mentioned_id;
+                        if ($mentioned_id) {
+                            $recipient_ids[] = $mentioned_id;
+                        }
+                    }
+                }
+            }
+            $this->_limit_notification_recipients_to_users($web_notify_to, $email_notify_to, $to_user_id, $recipient_ids, $user_id);
         } else if ($task_id && in_array($event, array(
             "project_task_started",
             "project_task_finished",
             "project_task_reopened",
-            "project_task_commented",
             "project_task_updated"
         ))) {
             // Notify assigner only when the actor is the task assignee or a collaborator
@@ -990,6 +1019,7 @@ class Notifications_model extends Crud_model {
         $sql = "SELECT $notifications_table.*, CONCAT($users_table.first_name, ' ', $users_table.last_name) AS user_name, $users_table.image AS user_image,
                  $projects_table.title AS project_title,
                  $project_comments_table.description AS project_comment_title,
+                 $project_comments_table.files AS project_comment_files,
                  $project_files_table.file_name AS project_file_title,
                  $contracts_table.title AS contract_title, $contracts_table.meta_data AS contract_meta_data,
                  $estimates_table.meta_data AS estimate_meta_data,
@@ -1142,6 +1172,7 @@ class Notifications_model extends Crud_model {
         $notifications_table = $this->db->prefixTable('notifications');
         $tasks_table = $this->db->prefixTable('tasks');
         $projects_table = $this->db->prefixTable('projects');
+        $project_comments_table = $this->db->prefixTable('project_comments');
         $users_table = $this->db->prefixTable('users');
         $user_id = (int) $user_id;
         $limit = (int) $limit;
@@ -1172,10 +1203,13 @@ class Notifications_model extends Crud_model {
                 $users_table.image AS user_image,
                 $tasks_table.title AS task_title,
                 $projects_table.title AS project_title,
+                $project_comments_table.description AS project_comment_title,
+                $project_comments_table.files AS project_comment_files,
                 (SELECT CONCAT(u2.first_name, ' ', u2.last_name) FROM $users_table u2 WHERE u2.id=$notifications_table.to_user_id) AS to_user_name
         FROM $notifications_table
         LEFT JOIN $tasks_table ON $tasks_table.id=$notifications_table.task_id
         LEFT JOIN $projects_table ON $projects_table.id=$notifications_table.project_id
+        LEFT JOIN $project_comments_table ON $project_comments_table.id=$notifications_table.project_comment_id
         LEFT JOIN $users_table ON $users_table.id=$notifications_table.user_id
         WHERE $notifications_table.deleted=0 
         AND (
@@ -1226,6 +1260,35 @@ class Notifications_model extends Crud_model {
                 $title = app_lang("notification_content_calendar_special_days", "Special Day");
                 $names = trim((string) $row->description);
                 $message = $names ? $names : $title;
+            } else if ($row->event === "project_task_commented") {
+                $actor_name = $row->user_id ? trim($row->user_name) : get_setting("app_title");
+                $title = $actor_name . ($row->task_id ? " commented on #{$row->task_id}" : "");
+                $comment_plain = "";
+                if (!empty($row->project_comment_title)) {
+                    $raw_c = $row->project_comment_title;
+                    if (function_exists('convert_comment_link')) {
+                        $raw_c = convert_comment_link($raw_c, false);
+                    }
+                    if (function_exists('convert_mentions')) {
+                        $raw_c = convert_mentions($raw_c, false);
+                    }
+                    $comment_plain = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($raw_c), ENT_QUOTES, "UTF-8")));
+                }
+                if ($comment_plain === "" && !empty($row->project_comment_files)) {
+                    $c_files = @unserialize($row->project_comment_files);
+                    if (is_array($c_files) && count($c_files)) {
+                        $comment_plain = app_lang("shared_file_comment");
+                    }
+                }
+                if (mb_strlen($comment_plain) > 180) {
+                    $comment_plain = mb_substr($comment_plain, 0, 177) . "...";
+                }
+                if ($comment_plain !== "") {
+                    $task_prefix = $row->task_title ? trim($row->task_title) . ": " : "";
+                    $message = $task_prefix . $comment_plain;
+                } else {
+                    $message = app_lang("notification_" . $row->event);
+                }
             } else {
                 $message = app_lang("notification_" . $row->event);
                 if ($row->to_user_name) {
@@ -1465,10 +1528,20 @@ class Notifications_model extends Crud_model {
             OR (
                 $notifications_table.event IN (
                     'project_task_started', 'project_task_finished',
-                    'project_task_reopened', 'project_task_commented',
+                    'project_task_reopened',
                     'project_task_updated'
                 )
                 AND NULLIF($notifications_table.to_user_id, 0) = $user_id
+            )
+            OR (
+                $notifications_table.event = 'project_task_commented'
+                AND $notifications_table.user_id != $user_id
+                AND (
+                    NULLIF($notifications_table.to_user_id, 0) = $user_id
+                    OR $tasks_table.assigned_to = $user_id
+                    OR FIND_IN_SET($user_id, $tasks_table.collaborators)
+                    OR COALESCE(NULLIF($tasks_table.created_by, 0), 0) = $user_id
+                )
             )
             OR (
                 $notifications_table.event IN (

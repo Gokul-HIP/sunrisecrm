@@ -4401,9 +4401,9 @@ class Projects extends Security_Controller {
 
         $view_data['labels'] = make_labels_view_data($model_info->labels_list);
 
-        $options = array("task_id" => $task_id, "login_user_id" => $this->login_user->id);
+        $options = array("task_id" => (int) $model_info->id, "login_user_id" => $this->login_user->id);
         $view_data['comments'] = $this->Project_comments_model->get_details($options)->getResult();
-        $view_data['task_id'] = $task_id;
+        $view_data['task_id'] = (int) $model_info->id;
 
         $view_data['custom_fields_list'] = $this->Custom_fields_model->get_combined_details("tasks", $task_id, $this->login_user->is_admin, $this->login_user->user_type)->getResult();
 
@@ -6402,17 +6402,42 @@ class Projects extends Security_Controller {
     /* save project comments */
 
     function save_comment() {
-        $id = $this->request->getPost('id');
+        $id = (int) $this->request->getPost('id');
 
         $target_path = get_setting("timeline_file_path");
         $files_data = move_files_from_temp_dir_to_permanent_dir($target_path, "project_comment");
 
-        $project_id = $this->request->getPost('project_id');
-        $task_id = $this->request->getPost('task_id');
-        $file_id = $this->request->getPost('file_id');
-        $customer_feedback_id = $this->request->getPost('customer_feedback_id');
-        $comment_id = $this->request->getPost('comment_id');
+        $project_id = (int) $this->request->getPost('project_id');
+        $task_id = (int) $this->request->getPost('task_id');
+        $file_id = (int) $this->request->getPost('file_id');
+        $customer_feedback_id = (int) $this->request->getPost('customer_feedback_id');
+        $comment_id = (int) $this->request->getPost('comment_id');
         $description = $this->request->getPost('description');
+
+        if ($comment_id) {
+            $parent_comment = $this->Project_comments_model->get_one($comment_id);
+            if (!$parent_comment || !$parent_comment->id || !empty($parent_comment->deleted)) {
+                echo json_encode(array("success" => false, 'message' => app_lang('error_occurred')));
+                return;
+            }
+            $project_id = (int) $parent_comment->project_id;
+            $task_id = (int) $parent_comment->task_id;
+            $file_id = (int) $parent_comment->file_id;
+            $customer_feedback_id = (int) $parent_comment->customer_feedback_id;
+        }
+
+        if ($task_id) {
+            $task_info = $this->Tasks_model->get_one($task_id);
+            if (!$task_info || !$task_info->id || !empty($task_info->deleted)) {
+                echo json_encode(array("success" => false, 'message' => app_lang('error_occurred')));
+                return;
+            }
+            $this->init_project_permission_checker($task_info->project_id);
+            if (!$this->can_view_tasks($task_info->project_id, $task_id) || !$this->can_comment_on_tasks()) {
+                app_redirect("forbidden");
+            }
+            $project_id = (int) $task_info->project_id;
+        }
 
         if ($customer_feedback_id && $this->login_user->user_type == "staff") {
             if (!($this->login_user->is_admin || $this->has_client_feedback_access_permission())) {
@@ -6726,13 +6751,25 @@ class Projects extends Security_Controller {
     /* upload a post file */
 
     function upload_file() {
-        upload_file_to_temp();
+        $options = array();
+        if ($this->request->getGetPost("context") === "task_comment") {
+            $options["allow_all_formats"] = true;
+            $options["extra_formats"] = function_exists("get_task_comment_allowed_file_formats") ? get_task_comment_allowed_file_formats() : array();
+            $options["max_bytes_callback"] = "get_task_comment_max_file_size";
+        }
+        upload_file_to_temp(false, $options);
     }
 
     /* check valid file for project */
 
     function validate_project_file() {
-        return validate_post_file($this->request->getPost("file_name"));
+        $options = array();
+        if ($this->request->getGetPost("context") === "task_comment") {
+            $options["allow_all_formats"] = true;
+            $options["extra_formats"] = function_exists("get_task_comment_allowed_file_formats") ? get_task_comment_allowed_file_formats() : array();
+            $options["max_bytes_callback"] = "get_task_comment_max_file_size";
+        }
+        return validate_post_file($this->request->getPost("file_name"), (int) $this->request->getPost("file_size"), $options);
     }
 
     /* delete a file */

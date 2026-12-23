@@ -48,8 +48,25 @@ if ($notification->leave_id && $notification->leave_start_date) {
     echo "<div>" . app_lang("date") . ": " . $leave_date . "</div>";
 }
 
-if ($notification->project_comment_id && $notification->project_comment_title && !strpos($notification->project_comment_title, "</a>")) {
-    echo "<div>" . app_lang("comment") . ": " . convert_mentions(convert_comment_link(process_images_from_content($notification->project_comment_title, false), false), false) . "</div>";
+if ($notification->project_comment_id) {
+    $comment_text = "";
+    if ($notification->project_comment_title) {
+        $raw_comment = convert_mentions(convert_comment_link(process_images_from_content($notification->project_comment_title, false), false), false);
+        $raw_comment = preg_replace('#<a[^>]*>(.*?)</a>#is', '$1', $raw_comment);
+        $comment_text = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($raw_comment), ENT_QUOTES, "UTF-8")));
+    }
+    if ($comment_text === "" && !empty($notification->project_comment_files)) {
+        $files_arr = @unserialize($notification->project_comment_files);
+        if (is_array($files_arr) && count($files_arr)) {
+            $comment_text = app_lang("shared_file_comment");
+        }
+    }
+    if ($comment_text !== "") {
+        if (mb_strlen($comment_text) > 180) {
+            $comment_text = mb_substr($comment_text, 0, 177) . "...";
+        }
+        echo "<div><strong>" . app_lang("comment") . ":</strong> " . esc($comment_text) . "</div>";
+    }
 }
 
 if ($notification->project_file_id && $notification->project_file_title) {

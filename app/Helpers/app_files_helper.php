@@ -55,6 +55,7 @@ if (!function_exists('get_file_icon')) {
                 return "image";
                 break;
             case "doc":
+            case "docx":
             case "dotx":
                 return "file-text";
                 break;
@@ -194,16 +195,124 @@ if (!function_exists('is_viewable_video_file')) {
  * @param file $_FILES
  * @return void
  */
+if (!function_exists('get_task_comment_allowed_file_formats')) {
+
+    function get_task_comment_allowed_file_formats() {
+        return array("jpg", "jpeg", "png", "doc", "docx", "ppt", "pptx", "xlsx", "txt", "pdf", "zip", "mp4", "mp3");
+    }
+
+}
+
+if (!function_exists('get_task_comment_max_file_size')) {
+
+    function get_task_comment_max_file_size($file_name = "") {
+        $ext = strtolower(pathinfo((string) $file_name, PATHINFO_EXTENSION));
+        if ($ext === "mp4") {
+            return 20 * 1024 * 1024; // 20 MB for mp4
+        }
+        return 10 * 1024 * 1024; // 10 MB for all other allowed formats
+    }
+
+}
+
 if (!function_exists('upload_file_to_temp')) {
 
-    function upload_file_to_temp($upload_to_local = false) {
-        if (!empty($_FILES)) {
-            $temp_file = $_FILES['file']['tmp_name'];
-            $file_name = $_FILES['file']['name'];
-            $mime_type = $_FILES['file']['type'];
+    function upload_file_to_temp($upload_to_local = false, $options = array()) {
+        if (!empty($_FILES) && isset($_FILES['file'])) {
+            $upload_error = isset($_FILES['file']['error']) ? (int) $_FILES['file']['error'] : UPLOAD_ERR_OK;
+            if ($upload_error !== UPLOAD_ERR_OK) {
+                $error_message = app_lang('task_comment_upload_failed');
+                if ($upload_error === UPLOAD_ERR_INI_SIZE || $upload_error === UPLOAD_ERR_FORM_SIZE) {
+                    $error_message = app_lang('file_size_too_large');
+                }
+                http_response_code(400);
+                echo json_encode(array("success" => false, "message" => $error_message));
+                exit();
+            }
 
-            if (!is_valid_file_to_upload($file_name))
-                return false;
+            $temp_file = $_FILES['file']['tmp_name'];
+            $file_name = basename((string) $_FILES['file']['name']);
+            $file_size = isset($_FILES['file']['size']) ? (int) $_FILES['file']['size'] : 0;
+
+            $extra_formats = is_array($options) && isset($options["extra_formats"]) && is_array($options["extra_formats"]) ? $options["extra_formats"] : array();
+            $allow_all_formats = is_array($options) && !empty($options["allow_all_formats"]);
+            if (!is_valid_file_to_upload($file_name, $extra_formats, $allow_all_formats)) {
+                http_response_code(400);
+                echo json_encode(array("success" => false, "message" => app_lang('invalid_file_type') . " ($file_name)"));
+                exit();
+            }
+
+            $max_bytes = 0;
+            if (is_array($options) && isset($options["max_bytes_callback"]) && is_callable($options["max_bytes_callback"])) {
+                $max_bytes = (int) call_user_func($options["max_bytes_callback"], $file_name);
+            } else if (is_array($options) && isset($options["max_bytes"])) {
+                $max_bytes = (int) $options["max_bytes"];
+            }
+
+            $total_chunks = isset($_POST["dztotalchunkcount"]) ? (int) $_POST["dztotalchunkcount"] : 0;
+            $chunk_index = isset($_POST["dzchunkindex"]) ? (int) $_POST["dzchunkindex"] : 0;
+            $chunk_uuid = isset($_POST["dzuuid"]) ? preg_replace('/[^a-zA-Z0-9_-]/', '', (string) $_POST["dzuuid"]) : "";
+            $reported_total_size = isset($_POST["dztotalfilesize"]) ? (int) $_POST["dztotalfilesize"] : $file_size;
+
+            if ($max_bytes > 0 && ($reported_total_size > $max_bytes || $file_size > $max_bytes)) {
+                $limit_mb = (int) round($max_bytes / (1024 * 1024));
+                http_response_code(400);
+                echo json_encode(array("success" => false, "message" => sprintf(app_lang('file_size_limit_exceeded'), $limit_mb)));
+                exit();
+            }
+
+            $is_chunked = ($total_chunks > 1 && $chunk_uuid !== "");
+            $assembled_cleanup = false;
+
+            if ($is_chunked) {
+                $temp_file_path = get_setting("temp_file_path");
+                $target_path = getcwd() . '/' . $temp_file_path;
+                if (!is_dir($target_path)) {
+                    if (!mkdir($target_path, 0777, true)) {
+                        die('Failed to create file folders.');
+                    }
+                }
+                $chunk_path = $target_path . ".chunk_" . $chunk_uuid;
+                $offset = isset($_POST["dzchunkbyteoffset"]) ? (int) $_POST["dzchunkbyteoffset"] : 0;
+                $mode = ($chunk_index === 0) ? "wb" : "c+b";
+                $out = @fopen($chunk_path, $mode);
+                $in = @fopen($temp_file, "rb");
+                if (!$out || !$in) {
+                    if ($out) fclose($out);
+                    if ($in) fclose($in);
+                    http_response_code(500);
+                    echo json_encode(array("success" => false, "message" => app_lang('task_comment_upload_failed')));
+                    exit();
+                }
+                flock($out, LOCK_EX);
+                if ($chunk_index > 0) {
+                    fseek($out, $offset);
+                }
+                while (!feof($in)) {
+                    fwrite($out, fread($in, 65536));
+                }
+                fflush($out);
+                flock($out, LOCK_UN);
+                fclose($in);
+                fclose($out);
+
+                $current_size = (int) @filesize($chunk_path);
+                if ($max_bytes > 0 && $current_size > $max_bytes) {
+                    @unlink($chunk_path);
+                    $limit_mb = (int) round($max_bytes / (1024 * 1024));
+                    http_response_code(400);
+                    echo json_encode(array("success" => false, "message" => sprintf(app_lang('file_size_limit_exceeded'), $limit_mb)));
+                    exit();
+                }
+
+                if ($chunk_index + 1 < $total_chunks) {
+                    echo json_encode(array("success" => true, "chunk" => $chunk_index));
+                    exit();
+                }
+
+                $temp_file = $chunk_path;
+                $assembled_cleanup = true;
+            }
 
             if (defined('PLUGIN_CUSTOM_STORAGE') && !$upload_to_local) {
                 try {
@@ -214,9 +323,15 @@ if (!function_exists('upload_file_to_temp')) {
                 } catch (\Exception $ex) {
                     log_message('error', '[ERROR] {exception}', ['exception' => $ex]);
                 }
+                if ($assembled_cleanup && file_exists($temp_file)) {
+                    @unlink($temp_file);
+                }
             } else if (get_setting("enable_google_drive_api_to_upload_file") && get_setting("google_drive_authorized") && !$upload_to_local) {
                 $google = new Google();
                 $google->upload_file($temp_file, $file_name, "temp");
+                if ($assembled_cleanup && file_exists($temp_file)) {
+                    @unlink($temp_file);
+                }
             } else {
                 $temp_file_path = get_setting("temp_file_path");
                 $target_path = getcwd() . '/' . $temp_file_path;
@@ -226,7 +341,14 @@ if (!function_exists('upload_file_to_temp')) {
                     }
                 }
                 $target_file = $target_path . $file_name;
-                copy($temp_file, $target_file);
+                if ($assembled_cleanup) {
+                    if (file_exists($target_file)) {
+                        @unlink($target_file);
+                    }
+                    @rename($temp_file, $target_file);
+                } else {
+                    copy($temp_file, $target_file);
+                }
             }
         }
     }
@@ -577,17 +699,33 @@ if (!function_exists('move_files_from_temp_dir_to_permanent_dir')) {
  */
 if (!function_exists('validate_post_file')) {
 
-    function validate_post_file($file_name = "") {
+    function validate_post_file($file_name = "", $file_size = 0, $options = array()) {
         if (!ini_get('file_uploads')) {
             echo json_encode(array("success" => false, 'message' => app_lang('please_enable_the_file_uploads_php_settings')));
             exit();
         }
 
-        if (is_valid_file_to_upload($file_name)) {
-            echo json_encode(array("success" => true));
-        } else {
+        $extra_formats = is_array($options) && isset($options["extra_formats"]) && is_array($options["extra_formats"]) ? $options["extra_formats"] : array();
+        $allow_all_formats = is_array($options) && !empty($options["allow_all_formats"]);
+        if (!is_valid_file_to_upload($file_name, $extra_formats, $allow_all_formats)) {
             echo json_encode(array("success" => false, 'message' => app_lang('invalid_file_type') . " ($file_name)"));
+            return;
         }
+
+        $max_bytes = 0;
+        if (is_array($options) && isset($options["max_bytes_callback"]) && is_callable($options["max_bytes_callback"])) {
+            $max_bytes = (int) call_user_func($options["max_bytes_callback"], $file_name);
+        } else if (is_array($options) && isset($options["max_bytes"])) {
+            $max_bytes = (int) $options["max_bytes"];
+        }
+
+        if ($max_bytes > 0 && (int) $file_size > $max_bytes) {
+            $limit_mb = (int) round($max_bytes / (1024 * 1024));
+            echo json_encode(array("success" => false, 'message' => sprintf(app_lang('file_size_limit_exceeded'), $limit_mb)));
+            return;
+        }
+
+        echo json_encode(array("success" => true));
     }
 
 }
@@ -601,15 +739,38 @@ if (!function_exists('validate_post_file')) {
  */
 if (!function_exists('is_valid_file_to_upload')) {
 
-    function is_valid_file_to_upload($file_name = "") {
+    function is_valid_file_to_upload($file_name = "", $extra_formats = array(), $allow_all_formats = false) {
 
         if (!$file_name)
             return false;
 
         $file_ext = strtolower(pathinfo($file_name, PATHINFO_EXTENSION));
+        if (!$file_ext) {
+            return false;
+        }
 
-        $file_formates = explode(",", get_setting("accepted_file_formats"));
-        if (in_array($file_ext, $file_formates)) {
+        if ($allow_all_formats) {
+            $blocked_executable_exts = array("php", "phtml", "php3", "php4", "php5", "php7", "php8", "phar", "cgi", "pl", "py", "asp", "aspx", "jsp", "sh", "bash", "bat", "cmd", "exe", "msi", "com", "scr", "vbs", "dll", "htaccess", "htpasswd");
+            return !in_array($file_ext, $blocked_executable_exts, true);
+        }
+
+        $raw_formats = explode(",", (string) get_setting("accepted_file_formats"));
+        $file_formates = array();
+        foreach ($raw_formats as $fmt) {
+            $fmt = strtolower(trim($fmt));
+            if ($fmt !== "") {
+                $file_formates[] = $fmt;
+            }
+        }
+        if (is_array($extra_formats)) {
+            foreach ($extra_formats as $fmt) {
+                $fmt = strtolower(trim((string) $fmt));
+                if ($fmt !== "" && !in_array($fmt, $file_formates, true)) {
+                    $file_formates[] = $fmt;
+                }
+            }
+        }
+        if (in_array($file_ext, $file_formates, true)) {
             return true;
         }
     }

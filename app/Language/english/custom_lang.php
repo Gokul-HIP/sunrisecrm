@@ -579,4 +579,8 @@ $lang["cannot_start_timer_in_review"] = "Timer cannot be started while task is I
 $lang["gained_score"] = "Gained score";
 $lang["actual_point"] = "Actual point";
 
+$lang["file_size_limit_exceeded"] = "File size exceeds the maximum allowed limit (%s MB).";
+$lang["task_comment_upload_failed"] = "File upload failed. Please make sure the file is within the allowed size limit.";
+$lang["shared_file_comment"] = "Shared a file";
+
 return $lang;

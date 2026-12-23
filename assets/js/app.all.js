@@ -25784,12 +25784,23 @@ attachDropzoneWithForm = function (dropzoneTarget, uploadUrl, validationUrl, opt
     if (!options)
         options = {};
 
+    var useChunking = !!options.chunking;
+    var safeChunkSize = 1000000;
+    if (AppHelper.uploadMaxFileSize && Number(AppHelper.uploadMaxFileSize) > 0) {
+        safeChunkSize = Math.max(256000, Math.min(1000000, Math.floor(Number(AppHelper.uploadMaxFileSize) * 0.75)));
+    }
+
     var postFilesDropzone = new Dropzone(dropzoneTarget, {
         url: uploadUrl,
         thumbnailWidth: 80,
         thumbnailHeight: 80,
         parallelUploads: 20,
         maxFilesize: 3000,
+        chunking: useChunking,
+        chunkSize: options.chunkSize ? options.chunkSize : safeChunkSize,
+        parallelChunkUploads: false,
+        retryChunks: true,
+        retryChunksLimit: 2,
         previewTemplate: previewTemplate,
         dictDefaultMessage: AppLanugage.fileUploadInstruction,
         autoQueue: true,
@@ -25805,15 +25816,43 @@ attachDropzoneWithForm = function (dropzoneTarget, uploadUrl, validationUrl, opt
                 this.removeAllFiles();
                 this.addFile(file);
             });
+            this.on("error", function (file, response) {
+                if (typeof response === "object" && response && response.message) {
+                    appAlert.error(response.message);
+                } else if (typeof response === "string" && response.indexOf("{") === 0) {
+                    try {
+                        var parsed = JSON.parse(response);
+                        if (parsed && parsed.message) {
+                            appAlert.error(parsed.message);
+                        }
+                    } catch (e) {}
+                }
+            });
         },
         accept: function (file, done) {
             if (file.name.length > 200) {
                 done(AppLanugage.fileNameTooLong);
+                return;
             }
 
-            if (file.size > AppHelper.uploadMaxFileSize) {
+            if (options.maxFileSizeByExtension || options.defaultMaxFileSize) {
+                var fileExt = (file.name.split('.').pop() || '').toLowerCase();
+                var ruleLimit = (options.maxFileSizeByExtension && options.maxFileSizeByExtension[fileExt])
+                        ? Number(options.maxFileSizeByExtension[fileExt])
+                        : Number(options.defaultMaxFileSize || 0);
+                if (ruleLimit > 0 && file.size > ruleLimit) {
+                    var limitMb = Math.round(ruleLimit / (1024 * 1024));
+                    var limitMsg = "File size exceeds the maximum allowed limit (" + limitMb + " MB).";
+                    appAlert.error(limitMsg);
+                    done(limitMsg);
+                    return;
+                }
+            }
+
+            if (!useChunking && AppHelper.uploadMaxFileSize && file.size > Number(AppHelper.uploadMaxFileSize)) {
                 done(AppLanugage.fileSizeTooLong);
                 appAlert.error(AppLanugage.fileSizeTooLong);
+                return;
             }
 
             $dropzonePreviewScrollbar.removeClass("hide");
@@ -26198,6 +26237,9 @@ initSignature = function (element, options) {
                 }
             });
         });
+        if (typeof ajaxModalXhr !== "undefined" && ajaxModalXhr && ajaxModalXhr.readyState !== 4) {
+            ajaxModalXhr.abort();
+        }
         ajaxModalXhr = $.ajax({
             url: url,
             data: data,
@@ -26232,7 +26274,10 @@ initSignature = function (element, options) {
                     appAlert.error("404: Page not found.", {container: '.modal-body', animate: false});
                 }
             },
-            error: function () {
+            error: function (xhr, statusText) {
+                if (statusText === "abort") {
+                    return;
+                }
                 $("#ajaxModalContent").find('.modal-body').html("");
                 appAlert.error("500: Internal Server Error.", {container: '.modal-body', animate: false});
             }

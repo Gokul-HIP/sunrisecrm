@@ -6,3 +6,21 @@ in SYSTEMPATH\Security\Security.php on line 306.
  4 SYSTEMPATH\CodeIgniter.php(473): CodeIgniter\Filters\Filters->run('projects/all_tasks', 'before')
  5 SYSTEMPATH\CodeIgniter.php(368): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
  6 FCPATH\index.php(80): CodeIgniter\CodeIgniter->run()
+CRITICAL - 2026-12-23 07:17:31 --> Undefined property: stdClass::$is_admin
+in APPPATH\Controllers\Security_Controller.php on line 71.
+ 1 APPPATH\Controllers\Security_Controller.php(71): CodeIgniter\Debug\Exceptions->errorHandler(2, 'Undefined property: stdClass::$is_admin', 'APPPATH\\Controllers\\Security_Controller.php', 71)
+ 2 APPPATH\Controllers\Security_Controller.php(53): App\Controllers\Security_Controller->get_access_info('message_permission')
+ 3 APPPATH\Controllers\Messages.php(9): App\Controllers\Security_Controller->init_permission_checker('message_permission')
+ 4 SYSTEMPATH\CodeIgniter.php(906): App\Controllers\Messages->__construct()
+ 5 SYSTEMPATH\CodeIgniter.php(490): CodeIgniter\CodeIgniter->createController()
+ 6 SYSTEMPATH\CodeIgniter.php(368): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
+ 7 FCPATH\index.php(80): CodeIgniter\CodeIgniter->run()
+CRITICAL - 2026-12-23 07:35:16 --> Undefined property: stdClass::$is_admin
+in APPPATH\Controllers\Security_Controller.php on line 71.
+ 1 APPPATH\Controllers\Security_Controller.php(71): CodeIgniter\Debug\Exceptions->errorHandler(2, 'Undefined property: stdClass::$is_admin', 'APPPATH\\Controllers\\Security_Controller.php', 71)
+ 2 APPPATH\Controllers\Security_Controller.php(53): App\Controllers\Security_Controller->get_access_info('message_permission')
+ 3 APPPATH\Controllers\Messages.php(9): App\Controllers\Security_Controller->init_permission_checker('message_permission')
+ 4 SYSTEMPATH\CodeIgniter.php(906): App\Controllers\Messages->__construct()
+ 5 SYSTEMPATH\CodeIgniter.php(490): CodeIgniter\CodeIgniter->createController()
+ 6 SYSTEMPATH\CodeIgniter.php(368): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
+ 7 FCPATH\index.php(80): CodeIgniter\CodeIgniter->run()
