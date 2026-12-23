@@ -104,20 +104,27 @@ foreach ($task_statuses as $status) {
             {title: '<?php echo app_lang("status") ?>', visible: showResponsiveOption, order_by: "status"},
             {title: '<?php echo app_lang("created_at") ?>', visible: showResponsiveOption, order_by: "created_date"},
             {title: '<?php echo app_lang("gained_points") ?>', visible: false, searchable: false},
-            {title: '<?php echo app_lang("gained_score") ?>', visible: false, searchable: false}
+            {title: '<?php echo app_lang("gained_score") ?>', visible: false, searchable: false},
+            {title: '<?php echo app_lang("actual_point") ?>', visible: false, searchable: false}
 <?php echo $custom_field_headers; ?>,
             {title: '<i data-feather="menu" class="icon-16"></i>', visible: optionVisibility, "class": "text-center option " + optionColumnClass}
             ],
             printColumns: (function () {
-                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 8, 13, 14, 15], '<?php echo $custom_field_headers; ?>');
-                var idx = cols.indexOf(15);
-                if (idx > -1) { cols.splice(idx, 1); cols.splice(3, 0, 15); }
+                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 8, 13, 14, 15, 16], '<?php echo $custom_field_headers; ?>');
+                var idxActual = cols.indexOf(16);
+                if (idxActual > -1) { cols.splice(idxActual, 1); }
+                var idxGained = cols.indexOf(15);
+                if (idxGained > -1) { cols.splice(idxGained, 1); }
+                cols.splice(3, 0, 16, 15);
                 return cols;
             })(),
             xlsColumns: (function () {
-                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 8, 13, 14, 15], '<?php echo $custom_field_headers; ?>');
-                var idx = cols.indexOf(15);
-                if (idx > -1) { cols.splice(idx, 1); cols.splice(3, 0, 15); }
+                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 8, 13, 14, 15, 16], '<?php echo $custom_field_headers; ?>');
+                var idxActual = cols.indexOf(16);
+                if (idxActual > -1) { cols.splice(idxActual, 1); }
+                var idxGained = cols.indexOf(15);
+                if (idxGained > -1) { cols.splice(idxGained, 1); }
+                cols.splice(3, 0, 16, 15);
                 return cols;
             })(),
             rowCallback: function (nRow, aData, iDisplayIndex, iDisplayIndexFull) {
@@ -177,20 +184,27 @@ foreach ($task_statuses as $status) {
             {title: '<?php echo app_lang("status") ?>', visible: showResponsiveOption, order_by: "status"},
             {title: '<?php echo app_lang("created_at") ?>', visible: showResponsiveOption, order_by: "created_date"},
             {title: '<?php echo app_lang("gained_points") ?>', visible: false, searchable: false},
-            {title: '<?php echo app_lang("gained_score") ?>', visible: false, searchable: false}
+            {title: '<?php echo app_lang("gained_score") ?>', visible: false, searchable: false},
+            {title: '<?php echo app_lang("actual_point") ?>', visible: false, searchable: false}
 <?php echo $custom_field_headers; ?>,
             {title: '<i data-feather="menu" class="icon-16"></i>', visible: optionVisibility, "class": "text-center option " + optionColumnClass}
             ],
             printColumns: (function () {
-                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 8, 10, 11, 13, 14, 15], '<?php echo $custom_field_headers; ?>');
-                var idx = cols.indexOf(15);
-                if (idx > -1) { cols.splice(idx, 1); cols.splice(3, 0, 15); }
+                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 8, 10, 11, 13, 14, 15, 16], '<?php echo $custom_field_headers; ?>');
+                var idxActual = cols.indexOf(16);
+                if (idxActual > -1) { cols.splice(idxActual, 1); }
+                var idxGained = cols.indexOf(15);
+                if (idxGained > -1) { cols.splice(idxGained, 1); }
+                cols.splice(3, 0, 16, 15);
                 return cols;
             })(),
             xlsColumns: (function () {
-                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 9, 10, 11, 13, 14, 15], '<?php echo $custom_field_headers; ?>');
-                var idx = cols.indexOf(15);
-                if (idx > -1) { cols.splice(idx, 1); cols.splice(3, 0, 15); }
+                var cols = combineCustomFieldsColumns([1, 2, 3, 5, 7, 9, 10, 11, 13, 14, 15, 16], '<?php echo $custom_field_headers; ?>');
+                var idxActual = cols.indexOf(16);
+                if (idxActual > -1) { cols.splice(idxActual, 1); }
+                var idxGained = cols.indexOf(15);
+                if (idxGained > -1) { cols.splice(idxGained, 1); }
+                cols.splice(3, 0, 16, 15);
                 return cols;
             })(),
             rowCallback: function (nRow, aData, iDisplayIndex, iDisplayIndexFull) {

@@ -6010,7 +6010,7 @@ class Projects extends Security_Controller {
 
     private function _task_export_point_summary_rows($options, $result, $custom_fields = array(), $include_status_export_columns = false) {
         $custom_count = is_array($custom_fields) ? count($custom_fields) : 0;
-        $column_count = 17 + $custom_count + ($include_status_export_columns ? 2 : 0); // 0-15 data + gained_score + options
+        $column_count = 18 + $custom_count + ($include_status_export_columns ? 2 : 0); // 0-16 data + gained_score + actual_point + options
         $gained_points_column = $include_status_export_columns ? 16 : 14;
 
         $blank_row = function () use ($column_count) {
@@ -6280,6 +6280,7 @@ class Projects extends Security_Controller {
 
         $gained_points_value = format_task_point_value(get_task_gained_points_value($data));
         $gained_score_value = format_task_point_value(get_task_gained_score_value($data));
+        $actual_point_value = format_task_point_value(isset($data->points) ? (float) $data->points : 0);
 
         $options = "";
         if ($this->can_edit_tasks_in_project($data->project_id)) {
@@ -6314,6 +6315,7 @@ class Projects extends Security_Controller {
         $row_data[] = $created_at;
         $row_data[] = $gained_points_value;
         $row_data[] = $gained_score_value;
+        $row_data[] = $actual_point_value;
 
         foreach ($custom_fields as $field) {
             $cf_id = "cfv_" . $field->id;

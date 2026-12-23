@@ -577,5 +577,6 @@ $lang["held_points_on_hold"] = "%s (on hold)";
 $lang["timer_stopped_because_sent_for_review"] = "Timer stopped because task was sent for review";
 $lang["cannot_start_timer_in_review"] = "Timer cannot be started while task is In review. Move it back first.";
 $lang["gained_score"] = "Gained score";
+$lang["actual_point"] = "Actual point";
 
 return $lang;
