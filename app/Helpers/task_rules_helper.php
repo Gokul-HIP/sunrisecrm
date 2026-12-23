@@ -29,7 +29,7 @@ if (!function_exists('task_rules_tables_exist')) {
 if (!function_exists('task_rules_departments')) {
 
     function task_rules_departments() {
-        return array('Digital Marketing', 'Design', 'Video', 'Content', 'IT');
+        return array('Digital Marketing', 'Design', 'Video', 'Content', 'IT', 'HR');
     }
 
 }
