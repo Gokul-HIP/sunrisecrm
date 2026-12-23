@@ -500,7 +500,8 @@
                 if (result.timer_stopped_for_review && result.timer_stopped_message) {
                     appAlert.info(result.timer_stopped_message, {duration: 6000});
                 }
-                $("#task-table").appTable({newData: result.data, dataId: result.id});
+                var rowData = ($(".all-tasks-view #task-table").length && result.all_tasks_data) ? result.all_tasks_data : result.data;
+                $("#task-table").appTable({newData: rowData, dataId: result.id});
                 $("#reload-kanban-button:visible").trigger("click");
 
                 $("#save_and_show_value").append(result.save_and_show_link);

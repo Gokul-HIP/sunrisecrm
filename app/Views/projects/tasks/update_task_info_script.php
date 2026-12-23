@@ -166,7 +166,8 @@ foreach ($points_dropdown as $key => $value) {
                             }, 50);
                         }
 
-                        $("#task-table").appTable({newData: response.data, dataId: response.id});
+                        var rowData = ($(".all-tasks-view #task-table").length && response.all_tasks_data) ? response.all_tasks_data : response.data;
+                        $("#task-table").appTable({newData: rowData, dataId: response.id});
 
                         appLoader.hide();
                         

@@ -5171,8 +5171,9 @@ class Projects extends Security_Controller {
                 ? $this->_stop_user_timers_if_moved_to_review($save_id, $old_status_id_for_timer, $status_id, $now)
                 : 0;
 
+            $row_variants = $this->_task_row_variants($save_id);
             $success_message = $link_warning ? $link_warning : app_lang('record_saved');
-            $response = array("success" => true, "data" => $this->_task_row_data($save_id), 'id' => $save_id, 'message' => $success_message, "add_type" => $add_type);
+            $response = array("success" => true, "data" => $row_variants["data"], "all_tasks_data" => $row_variants["all_tasks_data"], 'id' => $save_id, 'message' => $success_message, "add_type" => $add_type);
             if ($stopped_timers_count > 0) {
                 $response["timer_stopped_for_review"] = true;
                 $response["timer_stopped_message"] = app_lang("timer_stopped_because_sent_for_review");
@@ -5305,7 +5306,8 @@ class Projects extends Security_Controller {
 
             $task_info = $this->Tasks_model->get_details(array("id" => $save_id))->getRow();
 
-            echo json_encode(array("success" => true, "task_data" => $this->_make_sub_task_row($task_info), "data" => $this->_task_row_data($save_id), 'id' => $save_id, 'message' => app_lang('record_saved')));
+            $row_variants = $this->_task_row_variants($save_id);
+            echo json_encode(array("success" => true, "task_data" => $this->_make_sub_task_row($task_info), "data" => $row_variants["data"], "all_tasks_data" => $row_variants["all_tasks_data"], 'id' => $save_id, 'message' => app_lang('record_saved')));
         } else {
             echo json_encode(array("success" => false, 'message' => app_lang('error_occurred')));
         }
@@ -5405,7 +5407,18 @@ class Projects extends Security_Controller {
                 ? $this->_stop_user_timers_if_moved_to_review($save_id, $old_status_id, $status_id, $now)
                 : 0;
             $task_info = $this->Tasks_model->get_details(array("id" => $id))->getRow();
-            $response = array("success" => true, "data" => (($this->request->getPost("type") == "sub_task") ? $this->_make_sub_task_row($task_info, "data") : $this->_task_row_data($save_id)), 'id' => $save_id, "message" => app_lang('record_saved'), "status_color" => $task_info->status_color);
+            $is_sub_task_update = ($this->request->getPost("type") == "sub_task");
+            $row_variants = $is_sub_task_update ? null : $this->_task_row_variants($save_id);
+            $response = array(
+                "success" => true,
+                "data" => $is_sub_task_update ? $this->_make_sub_task_row($task_info, "data") : $row_variants["data"],
+                'id' => $save_id,
+                "message" => app_lang('record_saved'),
+                "status_color" => $task_info->status_color
+            );
+            if ($row_variants) {
+                $response["all_tasks_data"] = $row_variants["all_tasks_data"];
+            }
             if ($stopped_timers_count > 0) {
                 $response["timer_stopped_for_review"] = true;
                 $response["timer_stopped_message"] = app_lang("timer_stopped_because_sent_for_review");
@@ -5512,7 +5525,8 @@ class Projects extends Security_Controller {
 
         $task_info = $this->Tasks_model->get_details(array("id" => $save_id))->getRow(); //get data after save
 
-        $success_array = array("success" => true, "data" => $this->_task_row_data($save_id), 'id' => $save_id, "message" => app_lang('record_saved'));
+        $row_variants = $this->_task_row_variants($save_id);
+        $success_array = array("success" => true, "data" => $row_variants["data"], "all_tasks_data" => $row_variants["all_tasks_data"], 'id' => $save_id, "message" => app_lang('record_saved'));
         if ($stopped_timers_count > 0) {
             $success_array["timer_stopped_for_review"] = true;
             $success_array["timer_stopped_message"] = app_lang("timer_stopped_because_sent_for_review");
@@ -6091,7 +6105,12 @@ class Projects extends Security_Controller {
 
     /* return a row of task list table */
 
-    private function _task_row_data($id) {
+    private function _task_row_data($id, $include_status_export_columns = false) {
+        $variants = $this->_task_row_variants($id);
+        return $variants[$include_status_export_columns ? "all_tasks_data" : "data"];
+    }
+
+    private function _task_row_variants($id) {
         $custom_fields = $this->Custom_fields_model->get_available_fields_for_table("tasks", $this->login_user->is_admin, $this->login_user->user_type);
 
         $options = array("id" => $id, "custom_fields" => $custom_fields);
@@ -6101,7 +6120,10 @@ class Projects extends Security_Controller {
         $this->_load_open_timers_for_task_list(array($data));
         $this->_load_created_times_for_task_list(array($data));
 
-        return $this->_make_task_row($data, $custom_fields);
+        return array(
+            "data" => $this->_make_task_row($data, $custom_fields, false),
+            "all_tasks_data" => $this->_make_task_row($data, $custom_fields, true)
+        );
     }
 
     /* prepare a row of task list table */

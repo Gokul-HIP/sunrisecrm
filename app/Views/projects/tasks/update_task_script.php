@@ -55,7 +55,8 @@ foreach ($task_statuses as $status) {
                         if (response.timer_stopped_for_review && response.timer_stopped_message) {
                             appAlert.info(response.timer_stopped_message, {duration: 6000});
                         }
-                        $("#task-table").appTable({newData: response.data, dataId: response.id});
+                        var rowData = ($(".all-tasks-view #task-table").length && response.all_tasks_data) ? response.all_tasks_data : response.data;
+                        $("#task-table").appTable({newData: rowData, dataId: response.id});
                         if (typeof window.refreshTaskPointsWidgets === "function") {
                             window.refreshTaskPointsWidgets();
                         }
@@ -87,7 +88,8 @@ foreach ($task_statuses as $status) {
                         if (response.timer_stopped_for_review && response.timer_stopped_message) {
                             appAlert.info(response.timer_stopped_message, {duration: 6000});
                         }
-                        $("#task-table").appTable({newData: response.data, dataId: response.id});
+                        var rowData = ($(".all-tasks-view #task-table").length && response.all_tasks_data) ? response.all_tasks_data : response.data;
+                        $("#task-table").appTable({newData: rowData, dataId: response.id});
                         if (typeof window.refreshTaskPointsWidgets === "function") {
                             window.refreshTaskPointsWidgets();
                         }
